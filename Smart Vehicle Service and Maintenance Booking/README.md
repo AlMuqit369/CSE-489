@@ -1,0 +1,128 @@
+# Smart Vehicle Service & Maintenance Booking
+
+Flutter mobile app + Node.js/Express API + MySQL (XAMPP).
+
+```
+Smart Vehicle Service and Maintenance Booking/
+├── backend/   Express REST API → MySQL
+├── mobile/    Flutter app (Android / iOS / web)
+└── docs/      Project document, design pack, schema (DBML/PDF),
+               video script and slides, AI usage declaration
+```
+
+Build output (`mobile/build`, `.dart_tool`), `node_modules` and `.env` are not
+in the repository. They are recreated by `flutter run` and `npm install`.
+
+> The folder uses "and" instead of "&": an "&" in the path breaks the Android
+> Gradle build on Windows.
+
+## Features done so far
+
+**Registration & Login**
+- Create account as **Vehicle owner** or **Garage owner** (full name, email, BD phone, password, confirm, terms).
+- Sign in with **email or phone** + password.
+- Passwords hashed with **bcrypt**; sessions use a **JWT** stored in the Android Keystore / iOS Keychain (`flutter_secure_storage`).
+- Stays signed in after restarting the app (`GET /api/auth/me`); sign out with confirmation.
+- Same validation rules in the app and the API; server errors (e.g. "email already exists") appear under the right field.
+
+**Feature 2 – My Vehicles** (customer → *Vehicles* tab)
+- Add, edit and remove vehicles: registration number, make, model, year, type, mileage.
+- Registration numbers are unique and saved in capitals; each customer only sees their own vehicles.
+- The Home tab shows the first vehicle like the mockup's "MY VEHICLE" card.
+
+**Feature 3 – Garage profile, services & Find a garage**
+- Garage owner (*My garage* tab): create/edit the garage profile (name, phones, email, address, area, opening hours) and pick services from the catalogue with a starting price, duration and show/hide switch.
+- Customer (*Garages* tab): search by garage name or area, filter by service, see "from" prices, and open a garage's details (contact, hours, service menu).
+- New garages show **Pending verification** until an admin verifies them. Until the admin screens exist, verify one in phpMyAdmin: `garages` table → set `status` to `verified`.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| GET/POST | `/api/vehicles` | customer |
+| PUT/DELETE | `/api/vehicles/:id` | customer (own vehicles) |
+| GET | `/api/services` | signed in |
+| GET/PUT | `/api/garages/mine` | garage owner |
+| PUT | `/api/garages/mine/services` | garage owner |
+| GET | `/api/garages?search=&service_id=` | signed in |
+| GET | `/api/garages/:id` | signed in |
+
+**Feature 4 – Service booking**
+- Customer: garage details → **Book a service** → choose service, vehicle, date (next 14 days) and a free time slot → add a problem note → request. Track it in the *Bookings* tab (Upcoming / History); the next one shows on Home. Cancel while pending or confirmed.
+- Garage owner: *Bookings* tab (Requests / Upcoming / History) → **Accept** or **Reject** (with reason) → **Start service** → **Mark completed**. Home shows the number of new requests.
+- Every change is recorded in a status timeline (who, when, note).
+- Conflict prevention: slots every 30 min inside opening hours (default 09:00–18:00), no past times, a vehicle can't have two overlapping bookings, and at most `BOOKING_SLOT_CAPACITY` (default 2) cars per time window. Booking runs in a database transaction that locks the garage row, so two customers can't take the last place at once.
+- The service name and price are copied into the booking, so later price changes don't alter it. Vehicles with bookings can't be deleted (history is kept).
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| GET | `/api/bookings/availability?garage_id=&service_id=&date=YYYY-MM-DD` | signed in |
+| POST | `/api/bookings` | customer |
+| GET | `/api/bookings` | customer (own) / garage owner (their garage) |
+| GET | `/api/bookings/:id` | that customer or garage owner |
+| POST | `/api/bookings/:id/status` `{status, note}` | per role, see below |
+
+Status rules: customer `pending|confirmed → cancelled`; garage owner `pending → confirmed|rejected`, `confirmed → in_progress|cancelled`, `in_progress → completed`.
+
+## 1. Start MySQL (XAMPP)
+
+1. Install XAMPP from https://www.apachefriends.org/download.html
+2. Open **XAMPP Control Panel** → click **Start** next to **MySQL**.
+
+That's it: the API creates the `smart_vehicle_service` database and `users`
+table on its first start. (To create them by hand instead, import
+`backend/sql/schema.sql` in phpMyAdmin at http://localhost/phpmyadmin.)
+
+## 2. Run the API
+
+```powershell
+cd backend
+copy .env.example .env      # first time only; edit JWT_SECRET
+npm install                 # first time only
+npm start
+```
+
+You should see `Smart Vehicle Service API running on http://localhost:3000`.
+Check it in a browser: http://localhost:3000/api/health → `{"status":"ok"}`.
+
+| Method | Endpoint             | Body                                                   |
+|--------|----------------------|--------------------------------------------------------|
+| POST   | `/api/auth/register` | `full_name, email, phone, password, role`              |
+| POST   | `/api/auth/login`    | `identifier` (email or phone), `password`              |
+| GET    | `/api/auth/me`       | header `Authorization: Bearer <token>`                 |
+
+`role` is `customer` or `garage_owner`. Mechanic and admin accounts are not
+self-registered.
+
+### Demo accounts
+
+```powershell
+cd backend
+npm run seed:demo
+```
+
+Creates a vehicle-owner and a garage-owner account, a **verified** garage with
+4 priced services, and one vehicle, so you can sign in and book right away.
+The logins (email or phone + password) are listed at the top of
+`backend/scripts/seed-demo.js`. Running it again resets those passwords.
+
+## 3. Run the app (Android Studio)
+
+1. Open the `mobile` folder in Android Studio (Flutter plugin installed).
+2. Start an Android emulator from Device Manager.
+3. Press **Run**.
+
+The emulator reaches your PC's API at `http://10.0.2.2:3000/api` automatically.
+
+**Real phone on the same Wi-Fi:** find your PC's IP (`ipconfig` → IPv4), allow
+Node.js through Windows Firewall, then run:
+
+```powershell
+flutter run --dart-define=API_BASE_URL=http://192.168.0.105:3000/api
+```
+
+## Tests
+
+```powershell
+cd mobile
+flutter analyze
+flutter test
+```

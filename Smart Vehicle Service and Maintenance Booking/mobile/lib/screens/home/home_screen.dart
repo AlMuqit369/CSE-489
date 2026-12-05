@@ -1,0 +1,322 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../models/app_user.dart';
+import '../../models/vehicle.dart';
+import '../../state/auth_controller.dart';
+import '../../state/bookings_controller.dart';
+import '../bookings/bookings_screen.dart';
+import '../../state/vehicles_controller.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/auth_shell.dart';
+import '../../widgets/common.dart';
+import '../vehicles/vehicles_screen.dart';
+
+/// Tabs the home screen can jump to.
+enum HomeShortcut { garages, bookings, vehicles, myGarage }
+
+/// Dashboard tab: greeting, account card and role-specific shortcuts.
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key, this.onShortcut});
+
+  /// Switches the bottom-navigation tab.
+  final ValueChanged<HomeShortcut>? onShortcut;
+
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  Future<void> _confirmSignOut(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text('You will need to sign in again to manage your account.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out')),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      await context.read<AuthController>().logout();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<AuthController>().user;
+    if (user == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: AppColors.mint,
+        titleSpacing: 20,
+        title: const Row(
+          children: [
+            BrandBadge(size: 32),
+            SizedBox(width: 10),
+            Text('SMART VEHICLE', style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 1)),
+          ],
+        ),
+        actions: [
+          IconButton(
+            key: const Key('home-signout'),
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout),
+            onPressed: () => _confirmSignOut(context),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        children: [
+          Text(
+            '${_greeting()}, ${user.firstName}',
+            key: const Key('home-greeting'),
+            style: theme.textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            user.role == UserRole.garageOwner
+                ? 'Manage your garage and services'
+                : 'Ready for a smoother ride?',
+            style: const TextStyle(color: AppColors.muted),
+          ),
+          const SizedBox(height: 20),
+          if (user.role == UserRole.customer) ...[
+            _VehicleSnapshot(onOpenVehicles: () => onShortcut?.call(HomeShortcut.vehicles)),
+            const SizedBox(height: 20),
+            if (context.watch<BookingsController>().next case final next?) ...[
+              Text('Next appointment', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 10),
+              BookingCard(key: const Key('home-next-booking'), booking: next),
+              const SizedBox(height: 20),
+            ],
+            Text('Quick actions', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _ActionTile(
+                    icon: Icons.search,
+                    label: 'Find a garage',
+                    onTap: () => onShortcut?.call(HomeShortcut.garages),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _ActionTile(
+                    icon: Icons.add_circle_outline,
+                    label: 'Add vehicle',
+                    onTap: () => VehiclesScreen.openForm(context),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+          ],
+          if (user.role == UserRole.garageOwner) ...[
+            Builder(builder: (context) {
+              final requests = context.watch<BookingsController>().pending.length;
+              return _ActionTile(
+                icon: Icons.notifications_active_outlined,
+                label: requests == 0
+                    ? 'No new booking requests'
+                    : '$requests new booking request${requests == 1 ? '' : 's'}',
+                onTap: () => onShortcut?.call(HomeShortcut.bookings),
+              );
+            }),
+            const SizedBox(height: 12),
+            _ActionTile(
+              icon: Icons.storefront_outlined,
+              label: 'Open my garage',
+              onTap: () => onShortcut?.call(HomeShortcut.myGarage),
+            ),
+            const SizedBox(height: 20),
+          ],
+          Text('Account', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 10),
+          AppCard(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: AppColors.mintDeep,
+                      child: Text(
+                        user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : '?',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(user.fullName, style: theme.textTheme.titleMedium),
+                          const SizedBox(height: 4),
+                          StatusPill(label: user.role.label, color: AppColors.primary),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 28),
+                _InfoRow(icon: Icons.mail_outline, label: 'Email', value: user.email),
+                if (user.phone != null && user.phone!.isNotEmpty)
+                  _InfoRow(icon: Icons.phone_outlined, label: 'Phone', value: user.phone!),
+                if (user.createdAt != null)
+                  _InfoRow(
+                    icon: Icons.calendar_today_outlined,
+                    label: 'Member since',
+                    value: MaterialLocalizations.of(context).formatMediumDate(user.createdAt!.toLocal()),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Customer's first vehicle, like the "MY VEHICLE" card in the mockup.
+class _VehicleSnapshot extends StatelessWidget {
+  const _VehicleSnapshot({required this.onOpenVehicles});
+
+  final VoidCallback onOpenVehicles;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<VehiclesController>();
+    final Vehicle? vehicle = controller.vehicles.isEmpty ? null : controller.vehicles.first;
+
+    return Container(
+      key: const Key('home-vehicle-card'),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primaryDark]),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: vehicle == null
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('MY VEHICLE', style: TextStyle(color: Colors.white70, letterSpacing: 1)),
+                const SizedBox(height: 8),
+                Text(
+                  controller.isLoading && !controller.hasLoaded ? 'Loading…' : 'No vehicle added yet',
+                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white54),
+                  ),
+                  onPressed: () => VehiclesScreen.openForm(context),
+                  child: const Text('Add your first vehicle'),
+                ),
+              ],
+            )
+          : InkWell(
+              onTap: onOpenVehicles,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('MY VEHICLE', style: TextStyle(color: Colors.white70, letterSpacing: 1)),
+                        const SizedBox(height: 6),
+                        Text(
+                          vehicle.displayName,
+                          style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          '${vehicle.subtitle}  ·  ${vehicle.registrationNumber}',
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                        if (vehicle.mileageKm != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            formatKm(vehicle.mileageKm!),
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                        if (controller.vehicles.length > 1)
+                          Text(
+                            '+${controller.vehicles.length - 1} more',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Icon(vehicle.type.icon, color: Colors.white, size: 48),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({required this.icon, required this.label, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.primary),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600))),
+          const Icon(Icons.chevron_right, color: AppColors.muted),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: AppColors.muted),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 104,
+            child: Text(label, style: const TextStyle(color: AppColors.muted)),
+          ),
+          Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w500))),
+        ],
+      ),
+    );
+  }
+}

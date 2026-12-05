@@ -1,0 +1,84 @@
+import 'package:flutter/material.dart';
+
+import '../models/app_user.dart';
+import 'bookings/bookings_screen.dart';
+import 'garage_owner/my_garage_screen.dart';
+import 'garages/find_garage_screen.dart';
+import 'home/home_screen.dart';
+import 'vehicles/vehicles_screen.dart';
+
+class _Tab {
+  const _Tab(this.label, this.icon, this.selectedIcon, this.screen, [this.shortcut]);
+
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+  final Widget screen;
+  final HomeShortcut? shortcut;
+}
+
+/// Bottom-navigation shell shown after sign-in. Tabs depend on the role:
+/// * Customer: Home, Garages, Bookings, Vehicles
+/// * Garage owner: Home, Bookings, My garage
+class MainShell extends StatefulWidget {
+  const MainShell({super.key, required this.user});
+
+  final AppUser user;
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _index = 0;
+  late final List<_Tab> _tabs;
+
+  @override
+  void initState() {
+    super.initState();
+    final home = HomeScreen(onShortcut: _openShortcut);
+    final bookings = BookingsScreen(onFindGarage: () => _openShortcut(HomeShortcut.garages));
+    _tabs = switch (widget.user.role) {
+      UserRole.customer => [
+          _Tab('Home', Icons.home_outlined, Icons.home, home),
+          const _Tab('Garages', Icons.search, Icons.manage_search, FindGarageScreen(), HomeShortcut.garages),
+          _Tab('Bookings', Icons.event_note_outlined, Icons.event_note, bookings, HomeShortcut.bookings),
+          const _Tab('Vehicles', Icons.directions_car_outlined, Icons.directions_car, VehiclesScreen(),
+              HomeShortcut.vehicles),
+        ],
+      UserRole.garageOwner => [
+          _Tab('Home', Icons.home_outlined, Icons.home, home),
+          _Tab('Bookings', Icons.event_note_outlined, Icons.event_note, bookings, HomeShortcut.bookings),
+          const _Tab('My garage', Icons.storefront_outlined, Icons.storefront, MyGarageScreen(),
+              HomeShortcut.myGarage),
+        ],
+      _ => [_Tab('Home', Icons.home_outlined, Icons.home, home)],
+    };
+  }
+
+  void _openShortcut(HomeShortcut shortcut) {
+    final i = _tabs.indexWhere((t) => t.shortcut == shortcut);
+    if (i >= 0) setState(() => _index = i);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(index: _index, children: [for (final t in _tabs) t.screen]),
+      bottomNavigationBar: _tabs.length < 2
+          ? null
+          : NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              destinations: [
+                for (final t in _tabs)
+                  NavigationDestination(
+                    icon: Icon(t.icon),
+                    selectedIcon: Icon(t.selectedIcon),
+                    label: t.label,
+                  ),
+              ],
+            ),
+    );
+  }
+}

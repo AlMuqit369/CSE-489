@@ -1,0 +1,69 @@
+AI USAGE DECLARATION
+
+Name: Abdullah Al Muqit
+Student ID: 22201783
+Assignment: CSE 489 Project - Smart Vehicle Service & Maintenance Booking (Flutter + Node.js + MySQL)
+Date: 2026-12-06
+
+1. AI TOOLS USED (check all that apply)
+[ ] None
+[x] ChatGPT
+[ ] GitHub Copilot
+[ ] Google Gemini
+[x] Claude
+[ ] Cursor
+[ ] Other: __________________
+
+2. PURPOSE OF AI USE (check all that apply)
+[x] Learning/understanding concepts
+[x] Debugging my code
+[x] Generating code snippets
+[x] Writing text content
+[x] Design/styling ideas
+[ ] Image generation
+[x] Other: Database schema, project design documentation, video script and slides
+
+3. DESCRIPTION OF AI USE
+ChatGPT was used at the start to review the project requirements, draft an
+early Flutter prototype (not part of this repository), and prepare the first
+DBML database schema and the wireframe/design documentation.
+
+Claude Code (Claude Opus 5.5) was used to build the working app from my
+project documents: the Node.js/Express REST API with MySQL (XAMPP), and the
+Flutter app with Registration & Login, My Vehicles, Garage profile/services
+and search, and Service Booking. It also wrote the widget and unit tests, ran
+the analyzer, tests and API checks, updated the DBML file to match the code,
+and wrote the README, the video script and the presentation slides.
+I provided the requirements and design files, ran the app on the Android
+emulator myself, and reviewed the result.
+
+4. AI-ASSISTED SECTIONS
+File: backend/ (src/server.js, src/db.js, src/config.js, src/validation.js,
+      src/middleware/auth.js, src/routes/*.js, sql/schema.sql, scripts/seed-demo.js)
+Section: whole files (REST API, authentication, validation, booking logic)
+
+File: mobile/lib/ (main.dart, config/, models/, services/, state/, screens/, widgets/, utils/)
+Section: whole files (all app screens, state management and API calls)
+
+File: mobile/test/*.dart
+Section: whole files (widget and unit tests)
+
+File: docs/smart_vehicle_service_schema.dbml
+Section: Database tables, fields, enums, indexes and relationships
+         (first draft with ChatGPT, updated with Claude to match the code)
+
+File: docs/Smart_Vehicle_Service_Design_Pack.pdf
+Section: Customer app wireframes and project design overview (ChatGPT)
+
+File: README.md, docs/Video_Script.md, docs/Project_Video_Slides.pdf
+Section: whole files
+
+5. DECLARATION
+Please check each statement only if it is true for you:
+[ ] This disclosure is complete and accurate.
+[ ] I understand all code in my submission.
+[ ] I can explain and modify my work if asked.
+[ ] I take full responsibility for my submission.
+
+Signature: ______________________________
+Date: ___________________________________

@@ -1,0 +1,116 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'screens/auth/sign_in_screen.dart';
+import 'screens/main_shell.dart';
+import 'services/api_client.dart';
+import 'services/auth_api.dart';
+import 'services/garage_api.dart';
+import 'services/token_storage.dart';
+import 'services/vehicle_api.dart';
+import 'services/booking_api.dart';
+import 'state/auth_controller.dart';
+import 'state/bookings_controller.dart';
+import 'state/vehicles_controller.dart';
+import 'theme/app_theme.dart';
+import 'widgets/auth_shell.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final client = ApiClient();
+  final auth = AuthController(api: HttpAuthApi(client), storage: SecureTokenStorage());
+
+  // Every API call sends the signed-in user's token; a rejected token signs out.
+  client
+    ..tokenProvider = (() => auth.token)
+    ..onUnauthorized = auth.logout;
+
+  auth.restoreSession();
+
+  runApp(SmartVehicleApp(
+    auth: auth,
+    vehicleApi: HttpVehicleApi(client),
+    garageApi: HttpGarageApi(client),
+    bookingApi: HttpBookingApi(client),
+  ));
+}
+
+class SmartVehicleApp extends StatelessWidget {
+  const SmartVehicleApp({
+    super.key,
+    required this.auth,
+    required this.vehicleApi,
+    required this.garageApi,
+    required this.bookingApi,
+  });
+
+  final AuthController auth;
+  final VehicleApi vehicleApi;
+  final GarageApi garageApi;
+  final BookingApi bookingApi;
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthController>.value(value: auth),
+        Provider<VehicleApi>.value(value: vehicleApi),
+        Provider<GarageApi>.value(value: garageApi),
+        // Above MaterialApp so pushed pages (e.g. the vehicle form) can use it.
+        ChangeNotifierProxyProvider<AuthController, VehiclesController>(
+          create: (_) => VehiclesController(vehicleApi),
+          update: (_, auth, controller) => controller!..bindUser(auth.user),
+        ),
+        Provider<BookingApi>.value(value: bookingApi),
+        ChangeNotifierProxyProvider<AuthController, BookingsController>(
+          create: (_) => BookingsController(bookingApi),
+          update: (_, auth, controller) => controller!..bindUser(auth.user),
+        ),
+      ],
+      child: MaterialApp(
+        title: 'Smart Vehicle Service',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        home: const AuthGate(),
+      ),
+    );
+  }
+}
+
+/// Shows the right screen for the current sign-in state.
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
+    final user = auth.user;
+    return switch (auth.status) {
+      AuthStatus.unknown => const _SplashScreen(),
+      // Keyed by user so switching accounts starts with fresh tabs and data.
+      AuthStatus.authenticated when user != null => MainShell(key: ValueKey(user.id), user: user),
+      _ => const SignInScreen(),
+    };
+  }
+}
+
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            BrandBadge(size: 72),
+            SizedBox(height: 24),
+            CircularProgressIndicator(),
+          ],
+        ),
+      ),
+    );
+  }
+}
