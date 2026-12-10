@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/app_user.dart';
+import '../../models/inventory.dart';
 import '../../models/maintenance.dart';
 import '../../models/vehicle.dart';
 import '../admin/admin_overview_section.dart';
 import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
+import '../../state/inventory_controller.dart';
 import '../bookings/bookings_screen.dart';
 import '../../state/vehicles_controller.dart';
 import '../../theme/app_theme.dart';
@@ -17,7 +19,7 @@ import '../vehicles/vehicle_details_screen.dart';
 import '../vehicles/vehicles_screen.dart';
 
 /// Tabs the home screen can jump to.
-enum HomeShortcut { garages, bookings, vehicles, myGarage, adminGarages }
+enum HomeShortcut { garages, bookings, vehicles, myGarage, inventory, adminGarages }
 
 /// Dashboard tab: greeting, account card and role-specific shortcuts.
 class HomeScreen extends StatelessWidget {
@@ -139,6 +141,26 @@ class HomeScreen extends StatelessWidget {
               );
             }),
             const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final inventory = context.watch<InventoryController>();
+              final s = inventory.summary;
+              if (!inventory.hasLoaded || s.parts == 0) return const SizedBox.shrink();
+              final low = s.needRestock;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _ActionTile(
+                  key: const Key('home-low-stock'),
+                  icon: low == 0 ? Icons.inventory_2_outlined : Icons.warning_amber_rounded,
+                  label: low == 0
+                      ? 'Stock levels are fine'
+                      : '$low part${low == 1 ? '' : 's'} need${low == 1 ? 's' : ''} restocking',
+                  onTap: () {
+                    if (low > 0) inventory.setFilter(PartFilter.low);
+                    onShortcut?.call(HomeShortcut.inventory);
+                  },
+                ),
+              );
+            }),
             _ActionTile(
               icon: Icons.storefront_outlined,
               label: 'Open my garage',

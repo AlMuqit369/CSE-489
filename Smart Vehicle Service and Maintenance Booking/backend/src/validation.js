@@ -551,7 +551,137 @@ function validateReminder(body, mileageKm) {
   };
 }
 
+// --- Inventory -------------------------------------------------------------------
+
+const MAX_STOCK = 100000;
+
+/** A positive or zero amount with at most 2 decimals (e.g. 4.5 litres), or NaN. */
+function stockAmount(value) {
+  if (blank(value)) return null;
+  const n = Number(value);
+  return Number.isFinite(n) && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 ? round2(n) : NaN;
+}
+
+function money(value) {
+  if (blank(value)) return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 && n <= 10000000 ? round2(n) : NaN;
+}
+
+/**
+ * A part in the garage's stock list. [creating] also reads opening_quantity,
+ * the stock already on the shelf.
+ */
+function validatePart(body, { creating = false } = {}) {
+  const errors = {};
+  const name = text(body.name).replace(/\s+/g, ' ');
+  const sku = text(body.sku).replace(/\s+/g, '').toUpperCase();
+  const unit = (text(body.unit) || 'piece').toLowerCase();
+  const minimum = stockAmount(body.minimum_quantity);
+  const unitCost = money(body.unit_cost);
+  const sellingPrice = money(body.selling_price);
+  const supplierName = text(body.supplier_name).replace(/\s+/g, ' ');
+  const supplierPhone = normalisePhone(body.supplier_phone);
+  const opening = creating ? stockAmount(body.opening_quantity) : null;
+
+  if (name.length < 2) errors.name = 'Enter the part name, e.g. Front brake pads.';
+  else if (name.length > 160) errors.name = 'Keep the name under 160 characters.';
+  if (sku.length > 60) errors.sku = 'Keep the code under 60 characters.';
+  else if (sku && !/^[A-Z0-9._/-]+$/.test(sku)) errors.sku = 'Use letters, numbers and - . / _ only.';
+  if (unit.length > 20) errors.unit = 'Keep the unit short, e.g. piece or litre.';
+  if (Number.isNaN(minimum) || (minimum !== null && (minimum < 0 || minimum > MAX_STOCK))) {
+    errors.minimum_quantity = 'Enter 0 - 100,000 (up to 2 decimals).';
+  }
+  if (Number.isNaN(unitCost)) errors.unit_cost = 'Enter the cost in BDT.';
+  if (Number.isNaN(sellingPrice)) errors.selling_price = 'Enter the price in BDT.';
+  if (supplierName.length > 150) errors.supplier_name = 'Keep it under 150 characters.';
+  if (supplierPhone && !BD_PHONE_RE.test(supplierPhone)) errors.supplier_phone = 'Enter an 11-digit mobile number.';
+  if (Number.isNaN(opening) || (opening !== null && (opening < 0 || opening > MAX_STOCK))) {
+    errors.opening_quantity = 'Enter 0 - 100,000 (up to 2 decimals).';
+  }
+  if (body.is_active !== undefined && typeof body.is_active !== 'boolean') errors.is_active = 'Must be true or false.';
+
+  return {
+    errors,
+    value: {
+      name,
+      sku: sku || null,
+      unit,
+      minimumQuantity: minimum ?? 0,
+      unitCost,
+      sellingPrice,
+      supplierName: supplierName || null,
+      supplierPhone: supplierPhone || null,
+      openingQuantity: opening ?? 0,
+      isActive: body.is_active,
+    },
+  };
+}
+
+const MOVEMENT_TYPES = ['stock_in', 'stock_out', 'adjustment'];
+
+/**
+ * A stock movement: stock_in / stock_out { quantity }, or adjustment
+ * { counted_quantity } (what was found on the shelf; a reason is required).
+ * Returns the signed change once [onHand] is known: see stockChange.
+ */
+function validateMovement(body) {
+  const errors = {};
+  const type = text(body.type);
+  const note = text(body.note);
+  const supplier = text(body.supplier_name).replace(/\s+/g, ' ');
+  const unitCost = money(body.unit_cost);
+  let quantity = null;
+  let counted = null;
+
+  if (!MOVEMENT_TYPES.includes(type)) errors.type = 'Choose stock in, stock out or adjustment.';
+  if (type === 'adjustment') {
+    counted = stockAmount(body.counted_quantity);
+    if (counted === null || Number.isNaN(counted) || counted < 0 || counted > MAX_STOCK) {
+      errors.counted_quantity = 'Enter the quantity you counted.';
+    }
+    if (!note) errors.note = 'Say why the count changed, e.g. damaged or recount.';
+  } else if (type) {
+    quantity = stockAmount(body.quantity);
+    if (quantity === null || Number.isNaN(quantity) || quantity <= 0 || quantity > MAX_STOCK) {
+      errors.quantity = 'Enter a quantity above 0 (up to 2 decimals).';
+    }
+  }
+  if (Number.isNaN(unitCost)) errors.unit_cost = 'Enter the cost in BDT.';
+  if (supplier.length > 150) errors.supplier_name = 'Keep it under 150 characters.';
+  if (note.length > 255) errors.note = 'Keep the note under 255 characters.';
+
+  return {
+    errors,
+    value: {
+      type,
+      quantity,
+      countedQuantity: counted,
+      unitCost: type === 'stock_in' ? unitCost : null,
+      supplierName: type === 'stock_in' ? supplier || null : null,
+      note: note || null,
+    },
+  };
+}
+
+/** Parts used on a job, or returned from it: { part_id, quantity, note }. */
+function validatePartUsage(body) {
+  const errors = {};
+  const partId = Number(body.part_id);
+  const quantity = stockAmount(body.quantity);
+  const note = text(body.note);
+  if (!Number.isInteger(partId) || partId <= 0) errors.part_id = 'Choose a part.';
+  if (quantity === null || Number.isNaN(quantity) || quantity <= 0 || quantity > MAX_STOCK) {
+    errors.quantity = 'Enter a quantity above 0 (up to 2 decimals).';
+  }
+  if (note.length > 255) errors.note = 'Keep the note under 255 characters.';
+  return { errors, value: { partId, quantity, note: note || null } };
+}
+
 module.exports = {
+  validateMovement,
+  validatePart,
+  validatePartUsage,
   validateHistoryEntry,
   validateReminder,
   validateReview,

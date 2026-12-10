@@ -53,6 +53,12 @@ abstract class BookingApi {
 
   /// Garage owner: replies to the review, or replaces the reply.
   Future<Booking> replyToReview(int bookingId, String reply);
+
+  /// Garage owner or the mechanic on the job: takes parts from stock for it.
+  Future<Booking> useParts(int bookingId, int partId, double quantity, {String? note});
+
+  /// Puts unused parts taken for the job back in stock.
+  Future<Booking> returnParts(int bookingId, int partId, double quantity, {String? note});
 }
 
 class HttpBookingApi implements BookingApi {
@@ -156,4 +162,12 @@ class HttpBookingApi implements BookingApi {
   @override
   Future<Booking> postRepairUpdate(int bookingId, String message, {int? progressPercent}) async => _booking(
       await _client.post('/bookings/$bookingId/updates', {'message': message, 'progress_percent': progressPercent}));
+
+  @override
+  Future<Booking> useParts(int bookingId, int partId, double quantity, {String? note}) async => _booking(
+      await _client.post('/bookings/$bookingId/parts', {'part_id': partId, 'quantity': quantity, 'note': note ?? ''}));
+
+  @override
+  Future<Booking> returnParts(int bookingId, int partId, double quantity, {String? note}) async => _booking(await _client
+      .post('/bookings/$bookingId/parts/return', {'part_id': partId, 'quantity': quantity, 'note': note ?? ''}));
 }

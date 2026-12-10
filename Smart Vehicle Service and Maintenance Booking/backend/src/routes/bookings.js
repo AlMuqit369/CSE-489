@@ -8,6 +8,7 @@ const {
   validatePayment,
   validateQuotation,
   validateRepairUpdate,
+  validatePartUsage,
   validateReview,
   validateReviewReply,
 } = require('../validation');
@@ -15,6 +16,7 @@ const { effectiveStatus, loadInspection, loadQuotations } = require('../quotatio
 const { invoiceDraft, loadInvoice } = require('../invoiceData');
 const { REVIEW_EDIT_DAYS, loadReview, refreshGarageRating } = require('../reviewData');
 const { recordDeliveredBooking } = require('../maintenanceData');
+const { moveStock, partsUsedOn } = require('../inventoryData');
 
 // Service booking: customers book a garage service for one of their vehicles;
 // garage owners accept, reject, start and complete bookings.
@@ -83,6 +85,8 @@ const UPDATABLE = ['approved', 'in_progress', 'quotation_pending'];
 // The garage can issue the invoice once the work is done. The car is only
 // handed back (delivered) after the invoice is paid in full.
 const INVOICABLE = ['completed', 'ready_for_pickup'];
+// Parts can be taken from stock for the job (or returned) from approval until delivery.
+const PARTS_USABLE = ['approved', 'in_progress', 'completed', 'ready_for_pickup'];
 const PAYABLE_INVOICE = ['issued', 'partially_paid'];
 
 // An assignment that still counts as "the booking's mechanic".
@@ -301,7 +305,7 @@ async function detailed(conn, row, auth) {
   const isCustomer = isCustomerOf(row, auth);
   const working = isWorkingMechanic(row, auth);
   const canCreateInvoice = isOwner && !row.invoice_id && INVOICABLE.includes(row.status);
-  const [history, inspection, quotations, updates, invoice, draft, review] = await Promise.all([
+  const [history, inspection, quotations, updates, invoice, draft, review, partsUsed] = await Promise.all([
     historyFor(conn, row.id),
     loadInspection(conn, row.id),
     loadQuotations(conn, row.id),
@@ -309,6 +313,7 @@ async function detailed(conn, row, auth) {
     isOwner || isCustomer ? loadInvoice(conn, row.id) : null,
     canCreateInvoice ? invoiceDraft(conn, row) : null,
     row.review_id ? loadReview(conn, row.id) : null,
+    isOwner || working ? partsUsedOn(conn, row.id) : null,
   ]);
   const latest = quotations[0];
   const payable = Boolean(invoice) && PAYABLE_INVOICE.includes(invoice.status);
@@ -328,6 +333,9 @@ async function detailed(conn, row, auth) {
     can_review: isCustomer && row.status === 'delivered' && !review,
     can_edit_review: isCustomer && Boolean(review) && review.editable,
     can_reply_review: isOwner && Boolean(review),
+    // Garage staff only: parts taken from the garage's stock for this job.
+    parts_used: partsUsed,
+    can_use_parts: (isOwner || working) && PARTS_USABLE.includes(row.status),
     can_edit_inspection: (isOwner || working) && row.status === 'inspection',
     can_assign_mechanic: isOwner && ASSIGNABLE.includes(row.status),
     can_respond_assignment:
@@ -1083,5 +1091,57 @@ router.put('/:id/review/reply', requireRole('garage_owner'), async (req, res) =>
     return null;
   });
 });
+
+// ---------------------------------------------------------------------------
+// Parts from the garage's stock
+// ---------------------------------------------------------------------------
+
+/**
+ * Takes parts from stock for the job (or puts unused ones back), in the same
+ * transaction as the booking lock. This is stock keeping only: what the
+ * customer pays still comes from the approved quotation and the invoice.
+ */
+function partsRoute(direction) {
+  return async (req, res) => {
+    const { errors, value } = validatePartUsage(req.body || {});
+    if (Object.keys(errors).length) {
+      return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+    }
+    return withLockedBooking(req, res, async (conn, row) => {
+      if (!isGarageOf(row, req.auth) && !isWorkingMechanic(row, req.auth)) {
+        return [403, { message: 'Only the garage and the mechanic on this job can record parts.' }];
+      }
+      if (!PARTS_USABLE.includes(row.status)) {
+        return [409, { message: 'Parts can be recorded once the quotation is approved, until the vehicle is delivered.' }];
+      }
+      if (direction === 'return') {
+        const used = (await partsUsedOn(conn, row.id)).find((p) => p.part_id === value.partId);
+        if (!used || value.quantity > used.quantity) {
+          const most = used ? `${used.quantity} ${used.unit}` : 'none';
+          return [409, {
+            message: 'You can only return what was taken for this job.',
+            errors: { quantity: `Taken for this job: ${most}.` },
+          }];
+        }
+      }
+      const moved = await moveStock(conn, {
+        garageId: row.garage_id,
+        partId: value.partId,
+        type: direction === 'use' ? 'stock_out' : 'stock_in',
+        change: direction === 'use' ? -value.quantity : value.quantity,
+        note: value.note || (direction === 'use' ? `Used on ${row.booking_code}` : `Returned from ${row.booking_code}`),
+        bookingId: row.id,
+        userId: req.auth.userId,
+      });
+      return moved.error || null;
+    });
+  };
+}
+
+// POST /api/bookings/:id/parts          body: { part_id, quantity, note }
+router.post('/:id/parts', requireRole('garage_owner', 'mechanic'), partsRoute('use'));
+
+// POST /api/bookings/:id/parts/return   body: { part_id, quantity, note }
+router.post('/:id/parts/return', requireRole('garage_owner', 'mechanic'), partsRoute('return'));
 
 module.exports = router;

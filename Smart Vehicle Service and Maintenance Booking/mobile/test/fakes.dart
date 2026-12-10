@@ -2,6 +2,7 @@ import 'package:smart_vehicle_service/models/admin.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/booking.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
+import 'package:smart_vehicle_service/models/inventory.dart';
 import 'package:smart_vehicle_service/models/invoice.dart';
 import 'package:smart_vehicle_service/models/maintenance.dart';
 import 'package:smart_vehicle_service/models/mechanic.dart';
@@ -12,6 +13,7 @@ import 'package:smart_vehicle_service/services/booking_api.dart';
 import 'package:smart_vehicle_service/models/vehicle.dart';
 import 'package:smart_vehicle_service/services/api_client.dart';
 import 'package:smart_vehicle_service/services/garage_api.dart';
+import 'package:smart_vehicle_service/services/inventory_api.dart';
 import 'package:smart_vehicle_service/services/vehicle_api.dart';
 
 /// In-memory stand-in for /api/vehicles, with service history and reminders.
@@ -536,11 +538,15 @@ class FakeBookingApi implements BookingApi {
     FakeVehicleApi? vehicles,
     List<Booking>? bookings,
     this.garageApi,
+    this.inventory,
   }) : vehicles = vehicles ?? FakeVehicleApi(),
        bookings = bookings ?? [];
 
   /// When set, replies to reviews also show up in its review list (by booking id).
   final FakeGarageApi? garageApi;
+
+  /// Stock that parts used on jobs come from.
+  final FakeInventoryApi? inventory;
 
   final String role;
   final List<Garage> garages;
@@ -671,6 +677,7 @@ class FakeBookingApi implements BookingApi {
     int? progressPercent,
     Invoice? invoice,
     Review? review,
+    List<PartUsage> partsUsed = const [],
   }) {
     final s = start ?? DateTime.now().add(const Duration(days: 2));
     final b = Booking(
@@ -699,7 +706,8 @@ class FakeBookingApi implements BookingApi {
         repairUpdates: repairUpdates,
         progressPercent: progressPercent,
         invoice: invoice,
-        review: review);
+        review: review,
+        partsUsed: partsUsed);
   }
 
   static const _keep = Object();
@@ -757,6 +765,7 @@ class FakeBookingApi implements BookingApi {
     List<RepairUpdate>? repairUpdates,
     Object? invoice = _keep,
     Object? review = _keep,
+    List<PartUsage>? partsUsed,
   }) {
     final updates = repairUpdates ?? b.repairUpdates;
     final withPercent = updates.where((u) => u.progressPercent != null);
@@ -765,7 +774,8 @@ class FakeBookingApi implements BookingApi {
         repairUpdates: updates,
         progressPercent: withPercent.isEmpty ? null : withPercent.first.progressPercent,
         invoice: identical(invoice, _keep) ? b.invoice : invoice as Invoice?,
-        review: identical(review, _keep) ? b.review : review as Review?);
+        review: identical(review, _keep) ? b.review : review as Review?,
+        partsUsed: partsUsed ?? b.partsUsed);
   }
 
   /// Copies [b] with a new status, history, report and quotations, and works
@@ -783,6 +793,7 @@ class FakeBookingApi implements BookingApi {
     int? progressPercent,
     Invoice? invoice,
     Review? review,
+    List<PartUsage>? partsUsed,
   }) {
     final owner = role == 'garage_owner';
     final customer = role == 'customer';
@@ -852,7 +863,45 @@ class FakeBookingApi implements BookingApi {
       canEditReview:
           customer && review != null && DateTime.now().difference(review.createdAt) < const Duration(days: 30),
       canReplyReview: owner && review != null,
+      partsUsed: owner || working ? (partsUsed ?? const []) : null,
+      canUseParts: (owner || working) && _partsUsable.contains(status),
     );
+  }
+
+  static const _partsUsable = [
+    BookingStatus.approved,
+    BookingStatus.inProgress,
+    BookingStatus.completed,
+    BookingStatus.readyForPickup,
+  ];
+
+  @override
+  Future<Booking> useParts(int bookingId, int partId, double quantity, {String? note}) async {
+    final b = bookings.firstWhere((x) => x.id == bookingId);
+    if (!b.canUseParts) throw const ApiException('Parts can be recorded once the quotation is approved.', statusCode: 409);
+    final part = inventory!.takeForJob(partId, quantity, b.code);
+    return _replace(bookingId, (b) => _with(b, b.status, b.history, partsUsed: _addUsage(b.partsUsed!, part, quantity)));
+  }
+
+  @override
+  Future<Booking> returnParts(int bookingId, int partId, double quantity, {String? note}) async {
+    final b = bookings.firstWhere((x) => x.id == bookingId);
+    final used = b.partsUsed!.where((p) => p.partId == partId);
+    if (used.isEmpty || used.first.quantity < quantity) {
+      throw const ApiException('You can only return what was taken for this job.', statusCode: 409);
+    }
+    final part = inventory!.returnFromJob(partId, quantity, b.code);
+    return _replace(bookingId, (b) => _with(b, b.status, b.history, partsUsed: _addUsage(b.partsUsed!, part, -quantity)));
+  }
+
+  static List<PartUsage> _addUsage(List<PartUsage> list, Part part, double change) {
+    final old = list.where((p) => p.partId == part.id);
+    final total = (old.isEmpty ? 0 : old.first.quantity) + change;
+    return [
+      for (final p in list)
+        if (p.partId != part.id) p,
+      if (total > 0) PartUsage(partId: part.id, name: part.name, unit: part.unit, quantity: total, sku: part.sku),
+    ]..sort((a, b) => a.name.compareTo(b.name));
   }
 
   @override
@@ -1502,5 +1551,204 @@ class FakeAdminApi implements AdminApi {
     serviceList[i] = s;
     _log(old.isActive && !s.isActive ? 'service_hidden' : 'service_updated', 'service', id, s.name, null);
     return s;
+  }
+}
+
+/// In-memory stand-in for /api/inventory, with the API's stock rules:
+/// stock never goes below zero, low = at or below the minimum.
+class FakeInventoryApi implements InventoryApi {
+  FakeInventoryApi({List<Part>? parts, this.canManage = true}) : stored = [...?parts] {
+    for (final p in stored) {
+      movements[p.id] = [
+        if (p.onHand > 0)
+          StockMovement(id: _nextMovementId++, type: MovementType.stockIn, quantity: p.onHand, quantityAfter: p.onHand, note: 'Opening stock'),
+      ];
+    }
+  }
+
+  /// A part as the API sends it, with the status worked out.
+  static Part makePart(
+    int id,
+    String name, {
+    String unit = 'piece',
+    double onHand = 0,
+    double minimum = 0,
+    String? sku,
+    double? unitCost,
+    double? sellingPrice,
+    String? supplierName,
+    String? supplierPhone,
+    bool active = true,
+  }) => Part(
+    id: id,
+    name: name,
+    unit: unit,
+    onHand: onHand,
+    minimum: minimum,
+    sku: sku,
+    unitCost: unitCost,
+    sellingPrice: sellingPrice,
+    supplierName: supplierName,
+    supplierPhone: supplierPhone,
+    active: active,
+    status: onHand <= 0
+        ? StockStatus.out
+        : minimum > 0 && onHand <= minimum
+        ? StockStatus.low
+        : StockStatus.ok,
+    stockValue: unitCost == null ? null : unitCost * onHand,
+  );
+
+  final List<Part> stored;
+  final Map<int, List<StockMovement>> movements = {};
+  final bool canManage;
+  int _nextId = 100;
+  int _nextMovementId = 1;
+  MovementInput? lastMovement;
+
+  Part _find(int id) => stored.firstWhere(
+    (p) => p.id == id,
+    orElse: () => throw const ApiException('Part not found.', statusCode: 404),
+  );
+
+  Part _copy(Part p, {double? onHand, bool? active, PartInput? input, double? unitCost, String? supplier}) => makePart(
+    p.id,
+    input?.name.trim() ?? p.name,
+    unit: input?.unit.trim() ?? p.unit,
+    onHand: onHand ?? p.onHand,
+    minimum: input?.minimum ?? p.minimum,
+    sku: input == null ? p.sku : (input.sku.trim().isEmpty ? null : input.sku.trim().toUpperCase()),
+    unitCost: unitCost ?? (input == null ? p.unitCost : input.unitCost),
+    sellingPrice: input == null ? p.sellingPrice : input.sellingPrice,
+    supplierName: supplier ?? (input == null ? p.supplierName : (input.supplierName.trim().isEmpty ? null : input.supplierName.trim())),
+    supplierPhone: input == null ? p.supplierPhone : (input.supplierPhone.trim().isEmpty ? null : input.supplierPhone.trim()),
+    active: active ?? input?.active ?? p.active,
+  );
+
+  void _checkSku(PartInput input, {int? exceptId}) {
+    final sku = input.sku.trim().toUpperCase();
+    if (sku.isNotEmpty && stored.any((p) => p.sku == sku && p.id != exceptId)) {
+      throw const ApiException('Another part already uses this code.',
+          statusCode: 409, fieldErrors: {'sku': 'Another part already uses this code.'});
+    }
+    if (input.name.trim().length < 2) {
+      throw const ApiException('Please fix the highlighted fields.', statusCode: 400, fieldErrors: {'name': 'Enter the part name.'});
+    }
+  }
+
+  /// Changes stock like moveStock on the server.
+  Part _move(int id, MovementType type, double change, {String? note, String? bookingCode, double? unitCost, String? supplier}) {
+    final p = _find(id);
+    final after = p.onHand + change;
+    if (after < 0) {
+      final left = 'Only ${p.qty(p.onHand)} in stock.';
+      throw ApiException(left, statusCode: 409, fieldErrors: {'quantity': left});
+    }
+    final updated = _copy(p, onHand: after, unitCost: unitCost, supplier: supplier);
+    stored[stored.indexOf(p)] = updated;
+    movements.putIfAbsent(id, () => []).insert(
+      0,
+      StockMovement(
+        id: _nextMovementId++,
+        type: type,
+        quantity: change,
+        quantityAfter: after,
+        note: note,
+        bookingCode: bookingCode,
+        unitCost: unitCost,
+        supplierName: supplier,
+        recordedBy: 'Alex Morgan',
+        createdAt: DateTime.now(),
+      ),
+    );
+    return updated;
+  }
+
+  Part takeForJob(int partId, double quantity, String code) =>
+      _move(partId, MovementType.stockOut, -quantity, note: 'Used on $code', bookingCode: code);
+
+  Part returnFromJob(int partId, double quantity, String code) =>
+      _move(partId, MovementType.stockIn, quantity, note: 'Returned from $code', bookingCode: code);
+
+  InventorySummary _summary() {
+    final active = stored.where((p) => p.active);
+    return InventorySummary(
+      parts: active.length,
+      lowStock: active.where((p) => p.status == StockStatus.low).length,
+      outOfStock: active.where((p) => p.status == StockStatus.out).length,
+      stockValue: active.fold(0.0, (a, p) => a + (p.stockValue ?? 0)),
+    );
+  }
+
+  @override
+  Future<InventoryList> list({String search = '', PartFilter filter = PartFilter.all}) async {
+    final q = search.trim().toLowerCase();
+    final parts = stored.where((p) {
+      if (filter == PartFilter.archived ? p.active : !p.active) return false;
+      if (filter == PartFilter.low && !p.needsRestock) return false;
+      return q.isEmpty ||
+          p.name.toLowerCase().contains(q) ||
+          (p.sku ?? '').toLowerCase().contains(q) ||
+          (p.supplierName ?? '').toLowerCase().contains(q);
+    }).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    return InventoryList(parts: parts, summary: _summary(), canManage: canManage);
+  }
+
+  @override
+  Future<InventorySummary> summary() async => _summary();
+
+  @override
+  Future<(Part, List<StockMovement>)> part(int id) async => (_find(id), List<StockMovement>.of(movements[id] ?? const []));
+
+  @override
+  Future<Part> create(PartInput input) async {
+    _checkSku(input);
+    final p = _copy(makePart(_nextId++, input.name.trim()), input: input, onHand: 0);
+    stored.add(p);
+    movements[p.id] = [];
+    if (input.openingQuantity > 0) {
+      return _move(p.id, MovementType.stockIn, input.openingQuantity, note: 'Opening stock', unitCost: input.unitCost);
+    }
+    return p;
+  }
+
+  @override
+  Future<Part> update(int id, PartInput input) async {
+    final p = _find(id);
+    _checkSku(input, exceptId: id);
+    final updated = _copy(p, input: input);
+    stored[stored.indexOf(p)] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> archive(int id) async {
+    final p = _find(id);
+    stored[stored.indexOf(p)] = _copy(p, active: false);
+  }
+
+  @override
+  Future<(Part, List<StockMovement>)> move(int id, MovementInput input) async {
+    lastMovement = input;
+    final p = _find(id);
+    if (input.type == MovementType.adjustment) {
+      final change = input.countedQuantity! - p.onHand;
+      if (change == 0) {
+        throw ApiException('Nothing to change.',
+            statusCode: 400, fieldErrors: {'counted_quantity': 'The stock is already ${p.qty(p.onHand)}.'});
+      }
+      _move(id, input.type, change, note: input.note);
+    } else {
+      _move(
+        id,
+        input.type,
+        input.type == MovementType.stockOut ? -input.quantity! : input.quantity!,
+        note: input.note.trim().isEmpty ? null : input.note.trim(),
+        unitCost: input.unitCost,
+        supplier: input.supplierName.trim().isEmpty ? null : input.supplierName.trim(),
+      );
+    }
+    return part(id);
   }
 }

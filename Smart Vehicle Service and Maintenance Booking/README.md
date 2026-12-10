@@ -170,6 +170,27 @@ Garages now include `review_count`. Bookings include `review_rating`; the detail
 
 Vehicles now include `last_service_date`, `next_reminder` and `due_reminders`. Invoices take and return `warranty_months`.
 
+**Feature 11 – Inventory management** (garage owner → *Inventory* tab)
+- A spare-parts catalogue per garage: name, code (SKU, unique per garage), unit, **alert level** (minimum stock), cost and price each, and the **supplier** with their phone. Search by name, code or supplier; filter **All**, **Needs restock** or **Archived**.
+- Each part has **Stock in** (quantity, cost each, supplier: these update the part), **Stock out** and **Count** (set the counted amount; a reason is required). Every movement is kept as a ledger line with the change, the stock left, who recorded it and when.
+- **Low-stock alerts**: a part is *Low stock* at or below its alert level and *Out of stock* at 0. The Inventory tab shows the counts and the stock value at cost; Home shows "N parts need restocking" and opens that list.
+- **Parts used on a job**: on a booking from *approved* to *ready for pickup*, the owner or the mechanic working on it can **Use a part** from stock or **Return** unused ones. This is for stock keeping only: the bill still comes from the approved quotation.
+- Stock can never go below zero. Each change locks the part's row (`SELECT … FOR UPDATE`) and writes the new quantity and the ledger line in one database transaction, so two people taking the last unit at once can't both succeed. Archiving hides a part but keeps its history; mechanics can see the stock but not change the catalogue.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| GET | `/api/inventory?search=&filter=all\|low\|archived` → `{parts, summary, can_manage}` | the owner; a mechanic of the garage (read only) |
+| GET | `/api/inventory/summary` → `{parts, low_stock, out_of_stock, stock_value}` | the same |
+| POST | `/api/inventory` `{name, sku, unit, minimum_quantity, unit_cost, selling_price, supplier_name, supplier_phone, opening_quantity}` | the owner |
+| GET | `/api/inventory/:id` → `{part, movements}` | the owner; a mechanic of the garage |
+| PUT | `/api/inventory/:id` (details and `is_active`; not the quantity) | the owner |
+| DELETE | `/api/inventory/:id` (archives) | the owner |
+| POST | `/api/inventory/:id/movements` `{type: stock_in\|stock_out\|adjustment, quantity, counted_quantity, unit_cost, supplier_name, note}` | the owner |
+| POST | `/api/bookings/:id/parts` `{part_id, quantity, note}` | the owner; the mechanic working on it |
+| POST | `/api/bookings/:id/parts/return` `{part_id, quantity, note}` | the same, up to what was taken |
+
+Booking details for garage staff now include `parts_used` and `can_use_parts`.
+
 ## 1. Start MySQL (XAMPP)
 
 1. Install XAMPP from https://www.apachefriends.org/download.html
@@ -215,7 +236,8 @@ npm run seed:demo
 
 Creates a vehicle-owner account, two garage-owner accounts, a **mechanic** on
 the verified garage's staff and an **admin** account. It also adds a **verified** garage with 4 priced services, a second
-garage that is **waiting for verification**, and one vehicle, so you can sign
+garage that is **waiting for verification**, one vehicle, and 5 spare parts in
+the verified garage's inventory (one low, one out of stock), so you can sign
 in and book, or review the garage as the admin, right away.
 The logins (email or phone + password) are listed at the top of
 `backend/scripts/seed-demo.js`. Running it again resets those passwords.

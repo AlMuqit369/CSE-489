@@ -10,9 +10,11 @@ import 'services/garage_api.dart';
 import 'services/token_storage.dart';
 import 'services/vehicle_api.dart';
 import 'services/booking_api.dart';
+import 'services/inventory_api.dart';
 import 'state/admin_changes.dart';
 import 'state/auth_controller.dart';
 import 'state/bookings_controller.dart';
+import 'state/inventory_controller.dart';
 import 'state/vehicles_controller.dart';
 import 'theme/app_theme.dart';
 import 'widgets/auth_shell.dart';
@@ -36,6 +38,7 @@ void main() {
     garageApi: HttpGarageApi(client),
     bookingApi: HttpBookingApi(client),
     adminApi: HttpAdminApi(client),
+    inventoryApi: HttpInventoryApi(client),
   ));
 }
 
@@ -47,6 +50,7 @@ class SmartVehicleApp extends StatelessWidget {
     required this.garageApi,
     required this.bookingApi,
     required this.adminApi,
+    required this.inventoryApi,
   });
 
   final AuthController auth;
@@ -54,6 +58,7 @@ class SmartVehicleApp extends StatelessWidget {
   final GarageApi garageApi;
   final BookingApi bookingApi;
   final AdminApi adminApi;
+  final InventoryApi inventoryApi;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +79,11 @@ class SmartVehicleApp extends StatelessWidget {
         ),
         Provider<AdminApi>.value(value: adminApi),
         ChangeNotifierProvider(create: (_) => AdminChanges()),
+        Provider<InventoryApi>.value(value: inventoryApi),
+        ChangeNotifierProxyProvider<AuthController, InventoryController>(
+          create: (_) => InventoryController(inventoryApi),
+          update: (_, auth, controller) => controller!..bindUser(auth.user),
+        ),
       ],
       child: MaterialApp(
         title: 'Smart Vehicle Service',

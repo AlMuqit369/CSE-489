@@ -182,6 +182,14 @@ class BookingsController extends ChangeNotifier {
   /// Throws [ApiException].
   Future<Booking> replyToReview(int id, String reply) async => _keep(await _api.replyToReview(id, reply));
 
+  /// Throws [ApiException].
+  Future<Booking> useParts(int id, int partId, double quantity, {String? note}) async =>
+      _keep(await _api.useParts(id, partId, quantity, note: note));
+
+  /// Throws [ApiException].
+  Future<Booking> returnParts(int id, int partId, double quantity, {String? note}) async =>
+      _keep(await _api.returnParts(id, partId, quantity, note: note));
+
   Booking _keep(Booking b) {
     _upsert(b);
     return b;

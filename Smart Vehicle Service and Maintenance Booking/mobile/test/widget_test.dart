@@ -66,6 +66,7 @@ Future<AuthController> pumpApp(WidgetTester tester, {FakeAuthApi? api, TokenStor
     garageApi: FakeGarageApi(),
     bookingApi: FakeBookingApi(),
     adminApi: FakeAdminApi(),
+    inventoryApi: FakeInventoryApi(),
   ));
   await tester.pumpAndSettle();
   return auth;

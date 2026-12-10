@@ -4,12 +4,14 @@ import 'package:provider/provider.dart';
 
 import '../../models/app_user.dart';
 import '../../models/booking.dart';
+import '../../models/inventory.dart';
 import '../../models/invoice.dart';
 import '../../models/mechanic.dart';
 import '../../models/quotation.dart';
 import '../../services/api_client.dart';
 import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
+import '../../state/inventory_controller.dart';
 import '../../state/vehicles_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
@@ -19,6 +21,7 @@ import '../vehicles/vehicle_details_screen.dart';
 import 'inspection_form_screen.dart';
 import 'invoice_builder_screen.dart';
 import 'invoice_widgets.dart';
+import 'parts_widgets.dart';
 import 'quotation_builder_screen.dart';
 import 'quotation_widgets.dart';
 import 'repair_widgets.dart';
@@ -301,6 +304,81 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     await _run(() => context.read<BookingsController>().replyToReview(b.id, reply), (_) => 'Reply posted');
   }
 
+  Future<void> _useParts(Booking b) async {
+    final choice = await askUsePart(context);
+    if (choice == null || !mounted) return;
+    await _run(
+      () => context.read<BookingsController>().useParts(b.id, choice.partId, choice.quantity, note: choice.note),
+      (_) => 'Took ${formatQty(choice.quantity)} ${choice.unit} of ${choice.name} from stock',
+    );
+    _refreshStock();
+  }
+
+  Future<void> _returnParts(Booking b, PartUsage used) async {
+    final choice = await askReturnPart(context, used);
+    if (choice == null || !mounted) return;
+    await _run(
+      () => context.read<BookingsController>().returnParts(b.id, choice.partId, choice.quantity),
+      (_) => 'Returned ${formatQty(choice.quantity)} ${choice.unit} of ${choice.name} to stock',
+    );
+    _refreshStock();
+  }
+
+  /// The owner's inventory tab and low-stock alert follow stock used on jobs.
+  void _refreshStock() {
+    final inventory = context.read<InventoryController>();
+    if (mounted && inventory.hasLoaded) inventory.refresh();
+  }
+
+  /// Garage staff: parts taken from the garage's stock for this job.
+  List<Widget> _partsSection(Booking b) {
+    final used = b.partsUsed;
+    if (used == null || (used.isEmpty && !b.canUseParts)) return const [];
+    return [
+      _sectionTitle('Parts from stock'),
+      AppCard(
+        key: const Key('parts-used-card'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (used.isEmpty)
+              const Text('No parts taken from stock yet.', style: TextStyle(color: AppColors.muted)),
+            for (final p in used)
+              Row(
+                key: Key('part-used-${p.partId}'),
+                children: [
+                  const Icon(Icons.inventory_2_outlined, size: 18, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(p.name)),
+                  Text(p.qtyText, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  if (b.canUseParts)
+                    TextButton(
+                      key: Key('part-return-${p.partId}'),
+                      onPressed: _busy ? null : () => _returnParts(b, p),
+                      child: const Text('Return'),
+                    ),
+                ],
+              ),
+            if (b.canUseParts)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('parts-use'),
+                  onPressed: _busy ? null : () => _useParts(b),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Use a part'),
+                ),
+              ),
+            const Text(
+              'For stock keeping only. The bill still comes from the approved quotation.',
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
   /// Runs a booking change, shows the result or the error.
   Future<void> _run(Future<Booking> Function() action, String Function(Booking) done) async {
     setState(() => _busy = true);
@@ -367,6 +445,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   ..._inspectionSection(b, role),
                   ..._quotationSection(b, isStaff),
                   ..._progressSection(b),
+                  ..._partsSection(b),
                   ..._invoiceSection(b, role),
                   ..._reviewSection(b, role),
                   ..._nextServiceSection(b, role),

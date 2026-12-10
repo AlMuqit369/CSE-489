@@ -8,6 +8,7 @@ import 'bookings/bookings_screen.dart';
 import 'garage_owner/my_garage_screen.dart';
 import 'garages/find_garage_screen.dart';
 import 'home/home_screen.dart';
+import 'inventory/inventory_screen.dart';
 import 'vehicles/vehicles_screen.dart';
 
 class _Tab {
@@ -22,7 +23,7 @@ class _Tab {
 
 /// Bottom-navigation shell shown after sign-in. Tabs depend on the role:
 /// * Customer: Home, Garages, Bookings, Vehicles
-/// * Garage owner: Home, Bookings, My garage
+/// * Garage owner: Home, Bookings, Inventory, My garage
 /// * Mechanic: Home, Jobs
 /// * Admin: Home (overview), Garages (verification), Users, Services
 class MainShell extends StatefulWidget {
@@ -54,6 +55,8 @@ class _MainShellState extends State<MainShell> {
       UserRole.garageOwner => [
           _Tab('Home', Icons.home_outlined, Icons.home, home),
           _Tab('Bookings', Icons.event_note_outlined, Icons.event_note, bookings, HomeShortcut.bookings),
+          const _Tab('Inventory', Icons.inventory_2_outlined, Icons.inventory_2, InventoryScreen(),
+              HomeShortcut.inventory),
           const _Tab('My garage', Icons.storefront_outlined, Icons.storefront, MyGarageScreen(),
               HomeShortcut.myGarage),
         ],

@@ -419,6 +419,55 @@ CREATE TABLE IF NOT EXISTS maintenance_reminders (
   CONSTRAINT fk_reminders_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Feature: Inventory management ---------------------------------------------
+
+-- A garage's spare parts. quantity_on_hand only changes through
+-- inventory_transactions, in the same database transaction.
+CREATE TABLE IF NOT EXISTS inventory_parts (
+  id               INT           NOT NULL AUTO_INCREMENT,
+  garage_id        INT           NOT NULL,
+  sku              VARCHAR(60)   NULL,
+  name             VARCHAR(160)  NOT NULL,
+  unit             VARCHAR(20)   NOT NULL DEFAULT 'piece',
+  quantity_on_hand DECIMAL(10,2) NOT NULL DEFAULT 0,
+  minimum_quantity DECIMAL(10,2) NOT NULL DEFAULT 0, -- at or below this: low stock
+  unit_cost        DECIMAL(10,2) NULL,  -- what the garage pays
+  selling_price    DECIMAL(10,2) NULL,  -- what the garage charges, for reference
+  supplier_name    VARCHAR(150)  NULL,
+  supplier_phone   VARCHAR(30)   NULL,
+  is_active        BOOLEAN       NOT NULL DEFAULT TRUE, -- false once archived
+  created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_parts_sku (garage_id, sku),
+  KEY idx_parts_garage (garage_id, is_active, name),
+  CONSTRAINT chk_parts_quantity CHECK (quantity_on_hand >= 0),
+  CONSTRAINT fk_parts_garage FOREIGN KEY (garage_id) REFERENCES garages (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Every stock movement. quantity is the signed change (+ in, - out);
+-- quantity_after is the stock left, so the list reads like a ledger.
+-- booking_id is set for parts used on (or returned from) a job.
+CREATE TABLE IF NOT EXISTS inventory_transactions (
+  id                  INT           NOT NULL AUTO_INCREMENT,
+  part_id             INT           NOT NULL,
+  booking_id          INT           NULL,
+  recorded_by_user_id INT           NULL,
+  transaction_type    ENUM('stock_in', 'stock_out', 'adjustment') NOT NULL,
+  quantity            DECIMAL(10,2) NOT NULL,
+  quantity_after      DECIMAL(10,2) NOT NULL,
+  unit_cost           DECIMAL(10,2) NULL,
+  supplier_name       VARCHAR(150)  NULL,
+  note                VARCHAR(255)  NULL,
+  created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_stock_part (part_id, created_at),
+  KEY idx_stock_booking (booking_id),
+  CONSTRAINT fk_stock_part FOREIGN KEY (part_id) REFERENCES inventory_parts (id) ON DELETE CASCADE,
+  CONSTRAINT fk_stock_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE SET NULL,
+  CONSTRAINT fk_stock_user FOREIGN KEY (recorded_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Feature: Admin panel ------------------------------------------------------
 
 -- Every admin action (verify a garage, deactivate a user, edit the service

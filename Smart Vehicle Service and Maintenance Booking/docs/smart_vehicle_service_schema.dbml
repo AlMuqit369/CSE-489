@@ -6,8 +6,7 @@ Project smart_vehicle_service {
   IMPLEMENTED (matches backend/sql/schema.sql): users, vehicles, garages, services, garage_services,
   bookings, booking_status_history, audit_logs, inspections, inspection_findings, quotations,
   quotation_items, garage_mechanics, mechanic_assignments, repair_updates, invoices, invoice_items,
-  payments, reviews, service_history, maintenance_reminders.
-  PLANNED (not built yet): inventory_parts, inventory_transactions.
+  payments, reviews, service_history, maintenance_reminders, inventory_parts, inventory_transactions.
   '''
 }
 
@@ -602,32 +601,51 @@ Ref fk_service_history_garage: service_history.garage_id > garages.id [delete: s
 Ref fk_reminders_vehicle: maintenance_reminders.vehicle_id > vehicles.id [delete: cascade]
 
 // ---------------------------------------------------------------------------
-// PLANNED (not implemented yet)
+// IMPLEMENTED: Inventory management
 // ---------------------------------------------------------------------------
 
 Table inventory_parts {
   id int [pk, increment]
-  garage_id int [not null, ref: > garages.id]
-  sku varchar(60)
+  garage_id int [not null]
+  sku varchar(60) [note: 'saved in capitals, no spaces; unique per garage']
   name varchar(160) [not null]
-  quantity_on_hand decimal(10,2) [not null, default: 0]
-  minimum_quantity decimal(10,2) [not null, default: 0]
   unit varchar(20) [not null, default: 'piece']
-  unit_cost decimal(10,2)
-  updated_at datetime [not null]
+  quantity_on_hand decimal(10,2) [not null, default: 0, note: 'CHECK >= 0; changed only with an inventory_transactions row']
+  minimum_quantity decimal(10,2) [not null, default: 0, note: 'low-stock alert at or below this']
+  unit_cost decimal(10,2) [note: 'what the garage pays; updated by stock-in']
+  selling_price decimal(10,2)
+  supplier_name varchar(150) [note: 'updated by stock-in']
+  supplier_phone varchar(30)
+  is_active boolean [not null, default: true, note: 'false once archived']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`]
 
   Indexes {
-    (garage_id, sku) [unique]
+    (garage_id, sku) [unique, name: 'uq_parts_sku']
+    (garage_id, is_active, name) [name: 'idx_parts_garage']
   }
 }
 
 Table inventory_transactions {
   id int [pk, increment]
-  part_id int [not null, ref: > inventory_parts.id]
-  booking_id int [ref: > bookings.id]
-  recorded_by_user_id int [not null, ref: > users.id]
+  part_id int [not null]
+  booking_id int [note: 'set for parts used on or returned from a job']
+  recorded_by_user_id int
   transaction_type stock_txn_type [not null]
-  quantity decimal(10,2) [not null]
-  note varchar(255)
-  created_at datetime [not null]
+  quantity decimal(10,2) [not null, note: 'signed change: + in, - out']
+  quantity_after decimal(10,2) [not null, note: 'stock left after this movement']
+  unit_cost decimal(10,2) [note: 'stock-in only']
+  supplier_name varchar(150) [note: 'stock-in only']
+  note varchar(255) [note: 'required for adjustments']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (part_id, created_at) [name: 'idx_stock_part']
+    booking_id [name: 'idx_stock_booking']
+  }
 }
+
+Ref fk_parts_garage: inventory_parts.garage_id > garages.id [delete: cascade]
+Ref fk_stock_part: inventory_transactions.part_id > inventory_parts.id [delete: cascade]
+Ref fk_stock_booking: inventory_transactions.booking_id > bookings.id [delete: set null]
+Ref fk_stock_user: inventory_transactions.recorded_by_user_id > users.id [delete: set null]

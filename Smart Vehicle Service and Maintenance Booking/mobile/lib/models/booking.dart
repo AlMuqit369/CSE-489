@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'inventory.dart';
 import 'invoice.dart';
 import 'mechanic.dart';
 import 'quotation.dart';
@@ -124,6 +125,8 @@ class Booking {
     this.canReview = false,
     this.canEditReview = false,
     this.canReplyReview = false,
+    this.partsUsed,
+    this.canUseParts = false,
   });
 
   final int id;
@@ -212,6 +215,10 @@ class Booking {
   /// Garage owner: can reply to (or change the reply to) the review.
   final bool canReplyReview;
 
+  /// Parts taken from the garage's stock for this job. Null for the customer.
+  final List<PartUsage>? partsUsed;
+  final bool canUseParts;
+
   Quotation? get latestQuotation => quotations.isEmpty ? null : quotations.first;
 
   /// The quotation that currently sets the price (latest approved one).
@@ -284,6 +291,8 @@ class Booking {
       canReview: json['can_review'] as bool? ?? false,
       canEditReview: json['can_edit_review'] as bool? ?? false,
       canReplyReview: json['can_reply_review'] as bool? ?? false,
+      partsUsed: (json['parts_used'] as List?)?.map((p) => PartUsage.fromJson(p as Map<String, dynamic>)).toList(),
+      canUseParts: json['can_use_parts'] as bool? ?? false,
     );
   }
 }

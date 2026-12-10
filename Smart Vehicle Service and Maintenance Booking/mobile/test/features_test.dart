@@ -18,6 +18,7 @@ Future<void> pumpSignedIn(
   FakeGarageApi? garages,
   FakeBookingApi? bookings,
   FakeAdminApi? admin,
+  FakeInventoryApi? inventory,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
@@ -42,6 +43,7 @@ Future<void> pumpSignedIn(
     garageApi: garages ?? FakeGarageApi(),
     bookingApi: bookings ?? FakeBookingApi(),
     adminApi: admin ?? FakeAdminApi(),
+    inventoryApi: inventory ?? FakeInventoryApi(),
   ));
   await tester.pumpAndSettle();
 }
