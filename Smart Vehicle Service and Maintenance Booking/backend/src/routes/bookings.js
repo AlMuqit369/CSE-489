@@ -2,9 +2,16 @@ const crypto = require('crypto');
 const express = require('express');
 const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const { validateInspection, validateQuotation } = require('../validation');
+const { effectiveStatus, loadInspection, loadQuotations } = require('../quotationData');
 
 // Service booking: customers book a garage service for one of their vehicles;
 // garage owners accept, reject, start and complete bookings.
+//
+// Inspection & quotation: after confirming, the garage can inspect the car,
+// write a report and send an itemised quotation. The customer approves it,
+// asks for changes or declines it. Repair starts only after approval, and
+// extra work during a repair needs a new, approved quotation version.
 const router = express.Router();
 router.use(requireAuth);
 
@@ -20,7 +27,9 @@ const SLOT_CAPACITY = Number(process.env.BOOKING_SLOT_CAPACITY) || 2;
 // Bookings that still occupy a slot.
 const ACTIVE = ['pending', 'confirmed', 'inspection', 'quotation_pending', 'approved', 'in_progress', 'ready_for_pickup'];
 
-// Who may move a booking from one status to another.
+// Who may move a booking from one status to another with POST /:id/status.
+// (quotation_pending is reached by sending a quotation, and left by the
+// customer's answer, not through this table.)
 const TRANSITIONS = {
   customer: {
     pending: ['cancelled'],
@@ -28,10 +37,18 @@ const TRANSITIONS = {
   },
   garage_owner: {
     pending: ['confirmed', 'rejected'],
-    confirmed: ['in_progress', 'cancelled'],
+    // Simple jobs at the listed price can start straight away; anything that
+    // needs a price goes through inspection and a quotation.
+    confirmed: ['inspection', 'in_progress', 'cancelled'],
+    inspection: ['cancelled'],
+    quotation_pending: ['cancelled'],
+    approved: ['in_progress', 'cancelled'],
     in_progress: ['completed'],
   },
 };
+
+// The garage may send a (new) quotation while the booking is in one of these.
+const QUOTABLE = ['inspection', 'quotation_pending', 'approved', 'in_progress'];
 
 // --- Date helpers (all times are the garage's local wall-clock time) --------
 
@@ -143,7 +160,10 @@ const SELECT_BOOKING = `
          g.name AS garage_name, g.area AS garage_area, g.address AS garage_address,
          g.business_phone AS garage_phone, g.owner_user_id AS garage_owner_id,
          v.registration_number, v.make, v.model, v.vehicle_type,
-         u.full_name AS customer_name, u.phone AS customer_phone
+         u.full_name AS customer_name, u.phone AS customer_phone,
+         (SELECT q.grand_total FROM quotations q
+           WHERE q.booking_id = b.id AND q.status IN ('sent', 'approved')
+           ORDER BY q.version DESC LIMIT 1) AS quotation_total
     FROM bookings b
     JOIN garages g  ON g.id = b.garage_id
     JOIN vehicles v ON v.id = b.vehicle_id
@@ -183,10 +203,35 @@ function toBooking(row, auth, history) {
       vehicle_type: row.vehicle_type,
     },
     customer: { id: row.customer_user_id, full_name: row.customer_name, phone: row.customer_phone },
+    quotation_total: row.quotation_total == null ? null : Number(row.quotation_total),
     next_statuses: nextStatuses(row, auth),
   };
   if (history) out.history = history;
   return out;
+}
+
+/**
+ * Full booking for the details screen: timeline, inspection report,
+ * quotation versions and what the current user may do with them.
+ */
+async function detailed(conn, row, auth) {
+  const [history, inspection, quotations] = await Promise.all([
+    historyFor(conn, row.id),
+    loadInspection(conn, row.id),
+    loadQuotations(conn, row.id),
+  ]);
+  const isOwner = auth.role === 'garage_owner' && row.garage_owner_id === auth.userId;
+  const isCustomer = auth.role === 'customer' && row.customer_user_id === auth.userId;
+  const latest = quotations[0];
+  return {
+    ...toBooking(row, auth, history),
+    inspection,
+    quotations,
+    can_edit_inspection: isOwner && row.status === 'inspection',
+    can_send_quotation: isOwner && Boolean(inspection) && QUOTABLE.includes(row.status),
+    respondable_quotation_id:
+      isCustomer && row.status === 'quotation_pending' && latest && latest.status === 'sent' ? latest.id : null,
+  };
 }
 
 /** Loads one booking the current user is allowed to see, or undefined. */
@@ -323,7 +368,7 @@ router.post('/', requireRole('customer'), async (req, res) => {
     await conn.commit();
 
     const row = await findVisible(conn, bookingId, req.auth);
-    return res.status(201).json({ booking: toBooking(row, req.auth, await historyFor(conn, bookingId)) });
+    return res.status(201).json({ booking: await detailed(conn, row, req.auth) });
   } catch (err) {
     await conn.rollback();
     throw err;
@@ -347,7 +392,7 @@ router.get('/:id', async (req, res) => {
   const db = getPool();
   const row = await findVisible(db, req.params.id, req.auth);
   if (!row) return res.status(404).json({ message: 'Booking not found.' });
-  return res.json({ booking: toBooking(row, req.auth, await historyFor(db, row.id)) });
+  return res.json({ booking: await detailed(db, row, req.auth) });
 });
 
 // POST /api/bookings/:id/status   body: { status, note }
@@ -378,16 +423,224 @@ router.post('/:id/status', async (req, res) => {
       'INSERT INTO booking_status_history (booking_id, changed_by_user_id, old_status, new_status, note) VALUES (?, ?, ?, ?, ?)',
       [row.id, req.auth.userId, row.status, status, note],
     );
+    // A cancelled job's unanswered quotation can no longer be approved.
+    if (status === 'cancelled') {
+      await conn.query("UPDATE quotations SET status = 'expired' WHERE booking_id = ? AND status = 'sent'", [row.id]);
+    }
     await conn.commit();
 
     const updated = await findVisible(conn, row.id, req.auth);
-    return res.json({ booking: toBooking(updated, req.auth, await historyFor(conn, row.id)) });
+    return res.json({ booking: await detailed(conn, updated, req.auth) });
   } catch (err) {
     await conn.rollback();
     throw err;
   } finally {
     conn.release();
   }
+});
+
+// ---------------------------------------------------------------------------
+// Inspection & quotation
+// ---------------------------------------------------------------------------
+
+const bdt = (n) => `BDT ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+
+/**
+ * Runs `work(conn, booking)` in a transaction with the booking row locked, so
+ * two requests can't change the same booking at once. `work` returns
+ * [status, body] for an error, or nothing on success; the updated booking is
+ * then sent back.
+ */
+async function withLockedBooking(req, res, work) {
+  const conn = await getPool().getConnection();
+  try {
+    await conn.beginTransaction();
+    const [locked] = await conn.query('SELECT id FROM bookings WHERE id = ? FOR UPDATE', [req.params.id]);
+    const row = locked.length ? await findVisible(conn, req.params.id, req.auth) : null;
+    if (!row) {
+      await conn.rollback();
+      return res.status(404).json({ message: 'Booking not found.' });
+    }
+    const failure = await work(conn, row);
+    if (failure) {
+      await conn.rollback();
+      return res.status(failure[0]).json(failure[1]);
+    }
+    await conn.commit();
+    const updated = await findVisible(conn, row.id, req.auth);
+    return res.json({ booking: await detailed(conn, updated, req.auth) });
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+async function addHistory(conn, bookingId, userId, oldStatus, newStatus, note) {
+  await conn.query(
+    'INSERT INTO booking_status_history (booking_id, changed_by_user_id, old_status, new_status, note) VALUES (?, ?, ?, ?, ?)',
+    [bookingId, userId, oldStatus, newStatus, note ? String(note).slice(0, 500) : null],
+  );
+}
+
+const isGarageOf = (row, auth) => auth.role === 'garage_owner' && row.garage_owner_id === auth.userId;
+
+// PUT /api/bookings/:id/inspection   (garage owner, while the booking is in "inspection")
+// body: { summary, odometer_km, findings: [{ item_name, condition: good|attention|urgent, notes, recommended_action }] }
+router.put('/:id/inspection', requireRole('garage_owner'), async (req, res) => {
+  const { errors, value } = validateInspection(req.body || {});
+  if (Object.keys(errors).length) {
+    return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+  }
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!isGarageOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    if (row.status !== 'inspection') {
+      return [409, { message: 'Start the inspection first. The report can be edited while the booking is in inspection.' }];
+    }
+
+    const [existing] = await conn.query('SELECT id FROM inspections WHERE booking_id = ? LIMIT 1', [row.id]);
+    let inspectionId = existing[0] && existing[0].id;
+    if (inspectionId) {
+      await conn.query(
+        'UPDATE inspections SET summary = ?, odometer_km = ?, inspected_by_user_id = ?, inspected_at = NOW() WHERE id = ?',
+        [value.summary, value.odometerKm, req.auth.userId, inspectionId],
+      );
+      await conn.query('DELETE FROM inspection_findings WHERE inspection_id = ?', [inspectionId]);
+    } else {
+      const [result] = await conn.query(
+        'INSERT INTO inspections (booking_id, inspected_by_user_id, summary, odometer_km) VALUES (?, ?, ?, ?)',
+        [row.id, req.auth.userId, value.summary, value.odometerKm],
+      );
+      inspectionId = result.insertId;
+    }
+    if (value.findings.length) {
+      await conn.query(
+        `INSERT INTO inspection_findings (inspection_id, item_name, item_condition, notes, recommended_action, sort_order)
+         VALUES ?`,
+        [value.findings.map((f, i) => [inspectionId, f.itemName, f.condition, f.notes, f.recommendedAction, i])],
+      );
+    }
+    // Keep the vehicle's mileage up to date (never lower it).
+    if (value.odometerKm != null) {
+      await conn.query(
+        'UPDATE vehicles SET mileage_km = ? WHERE id = ? AND (mileage_km IS NULL OR mileage_km < ?)',
+        [value.odometerKm, row.vehicle_id, value.odometerKm],
+      );
+    }
+    const urgent = value.findings.filter((f) => f.condition === 'urgent').length;
+    await addHistory(conn, row.id, req.auth.userId, row.status, row.status,
+      `Inspection report ${existing[0] ? 'updated' : 'saved'}${urgent ? ` (${urgent} urgent item${urgent === 1 ? '' : 's'})` : ''}`);
+    return null;
+  });
+});
+
+// POST /api/bookings/:id/quotations   (garage owner) - sends a new quotation version
+// body: { items: [{ item_type: labor|part|fee, description, quantity, unit_price }],
+//         tax_percent, estimated_minutes, valid_days, garage_note }
+router.post('/:id/quotations', requireRole('garage_owner'), async (req, res) => {
+  const { errors, value } = validateQuotation(req.body || {});
+  if (Object.keys(errors).length) {
+    return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+  }
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!isGarageOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    if (!QUOTABLE.includes(row.status)) {
+      return [409, { message: `A quotation can't be sent while the booking is ${row.status.replace('_', ' ')}.` }];
+    }
+    const [insp] = await conn.query('SELECT id FROM inspections WHERE booking_id = ? LIMIT 1', [row.id]);
+    if (!insp.length) return [409, { message: 'Save the inspection report before sending a quotation.' }];
+
+    const [[{ last }]] = await conn.query('SELECT COALESCE(MAX(version), 0) AS last FROM quotations WHERE booking_id = ?', [row.id]);
+    const version = Number(last) + 1;
+    // A quotation for extra work (the job was already approved or started)
+    // remembers where to go back to if the customer turns it down. When
+    // re-quoting while waiting for an answer, keep the earlier version's value.
+    let resumeStatus = null;
+    if (row.status === 'approved' || row.status === 'in_progress') {
+      resumeStatus = row.status;
+    } else if (row.status === 'quotation_pending') {
+      const [[prev]] = await conn.query(
+        "SELECT resume_status FROM quotations WHERE booking_id = ? AND status = 'sent' ORDER BY version DESC LIMIT 1",
+        [row.id],
+      );
+      resumeStatus = (prev && prev.resume_status) || null;
+    }
+
+    // An unanswered older version can no longer be approved.
+    await conn.query("UPDATE quotations SET status = 'expired' WHERE booking_id = ? AND status = 'sent'", [row.id]);
+    const [result] = await conn.query(
+      `INSERT INTO quotations
+         (booking_id, version, created_by_user_id, status, labor_total, parts_total, other_charges, tax_percent,
+          tax_amount, grand_total, estimated_minutes, valid_until, garage_note, resume_status, sent_at)
+       VALUES (?, ?, ?, 'sent', ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY), ?, ?, NOW())`,
+      [row.id, version, req.auth.userId, value.laborTotal, value.partsTotal, value.otherCharges, value.taxPercent,
+        value.taxAmount, value.grandTotal, value.estimatedMinutes, value.validDays, value.garageNote, resumeStatus],
+    );
+    await conn.query(
+      'INSERT INTO quotation_items (quotation_id, item_type, description, quantity, unit_price, line_total, sort_order) VALUES ?',
+      [value.items.map((it, i) => [result.insertId, it.type, it.description, it.quantity, it.unitPrice, it.lineTotal, i])],
+    );
+    await conn.query("UPDATE bookings SET status = 'quotation_pending' WHERE id = ?", [row.id]);
+    await addHistory(conn, row.id, req.auth.userId, row.status, 'quotation_pending',
+      `Quotation v${version} sent: ${bdt(value.grandTotal)}${resumeStatus ? ' (extra work)' : ''}`);
+    return null;
+  });
+});
+
+// POST /api/bookings/:id/quotations/:quotationId/respond   (customer)
+// body: { action: approve | revise | reject, note }   (note required for revise)
+router.post('/:id/quotations/:quotationId/respond', requireRole('customer'), async (req, res) => {
+  const action = String((req.body || {}).action || '');
+  const note = String((req.body || {}).note || '').trim().slice(0, 1000) || null;
+  if (!['approve', 'revise', 'reject'].includes(action)) {
+    return res.status(400).json({ message: 'Choose approve, revise or reject.' });
+  }
+  if (action === 'revise' && !note) {
+    return res.status(400).json({ message: 'Tell the garage what to change.', errors: { note: 'Describe the changes you want.' } });
+  }
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (row.customer_user_id !== req.auth.userId) return [404, { message: 'Booking not found.' }];
+    const [qs] = await conn.query('SELECT * FROM quotations WHERE booking_id = ? ORDER BY version DESC LIMIT 1', [row.id]);
+    const q = qs[0];
+    if (!q || q.id !== Number(req.params.quotationId)) {
+      return [409, { message: 'This is not the latest quotation. Pull down to refresh.' }];
+    }
+    if (row.status !== 'quotation_pending' || q.status !== 'sent') {
+      return [409, { message: 'This quotation has already been answered.' }];
+    }
+    if (effectiveStatus(q) === 'expired') {
+      return [409, { message: 'This quotation has expired. Ask the garage to send a new one.' }];
+    }
+
+    const newQuoteStatus = { approve: 'approved', revise: 'revision_requested', reject: 'rejected' }[action];
+    // Turning down extra work goes back to the already-approved job; turning
+    // down the first quotation goes back to inspection (revise) or ends it.
+    let bookingStatus;
+    if (action === 'approve') bookingStatus = 'approved';
+    else if (q.resume_status) bookingStatus = q.resume_status;
+    else bookingStatus = action === 'revise' ? 'inspection' : 'cancelled';
+    // A repair that was paused for extra work carries on once it is approved.
+    if (action === 'approve' && q.resume_status === 'in_progress') bookingStatus = 'in_progress';
+
+    await conn.query(
+      `UPDATE quotations SET status = ?, customer_response_note = ?, responded_by_user_id = ?, responded_at = NOW()
+        WHERE id = ?`,
+      [newQuoteStatus, note, req.auth.userId, q.id],
+    );
+    await conn.query('UPDATE bookings SET status = ? WHERE id = ?', [bookingStatus, row.id]);
+    const total = bdt(q.grand_total);
+    const label = {
+      approve: `Quotation v${q.version} approved (${total})`,
+      revise: `Changes requested on quotation v${q.version}`,
+      reject: `Quotation v${q.version} declined`,
+    }[action];
+    await addHistory(conn, row.id, req.auth.userId, row.status, bookingStatus, note ? `${label}: ${note}` : label);
+    return null;
+  });
 });
 
 module.exports = router;

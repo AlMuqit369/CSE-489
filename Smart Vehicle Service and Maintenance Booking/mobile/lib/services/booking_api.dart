@@ -1,4 +1,5 @@
 import '../models/booking.dart';
+import '../models/quotation.dart';
 import 'api_client.dart';
 
 /// Booking endpoints. Tests swap in a fake implementation.
@@ -8,6 +9,15 @@ abstract class BookingApi {
   Future<List<Booking>> list();
   Future<Booking> details(int id);
   Future<Booking> changeStatus(int id, BookingStatus status, {String? note});
+
+  /// Garage owner: creates or replaces the inspection report.
+  Future<Booking> saveInspection(int bookingId, Inspection inspection);
+
+  /// Garage owner: sends a new quotation version.
+  Future<Booking> sendQuotation(int bookingId, QuotationDraft draft);
+
+  /// Customer: approves, asks for changes to, or declines a quotation.
+  Future<Booking> respondToQuotation(int bookingId, int quotationId, QuotationAnswer answer, {String? note});
 }
 
 class HttpBookingApi implements BookingApi {
@@ -48,4 +58,19 @@ class HttpBookingApi implements BookingApi {
   Future<Booking> changeStatus(int id, BookingStatus status, {String? note}) async => _booking(
         await _client.post('/bookings/$id/status', {'status': status.apiValue, 'note': note ?? ''}),
       );
+
+  @override
+  Future<Booking> saveInspection(int bookingId, Inspection inspection) async =>
+      _booking(await _client.put('/bookings/$bookingId/inspection', inspection.toJson()));
+
+  @override
+  Future<Booking> sendQuotation(int bookingId, QuotationDraft draft) async =>
+      _booking(await _client.post('/bookings/$bookingId/quotations', draft.toJson()));
+
+  @override
+  Future<Booking> respondToQuotation(int bookingId, int quotationId, QuotationAnswer answer, {String? note}) async =>
+      _booking(await _client.post(
+        '/bookings/$bookingId/quotations/$quotationId/respond',
+        {'action': answer.apiValue, 'note': note ?? ''},
+      ));
 }

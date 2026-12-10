@@ -133,6 +133,11 @@ class BookingCard extends StatelessWidget {
                   children: [
                     StatusPill(label: b.status.label, color: b.status.color, icon: b.status.icon),
                     Text(formatTime(b.start), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    if (b.quotationTotal != null)
+                      Text(
+                        '${formatBdt(b.quotationTotal!)} quoted',
+                        style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w600),
+                      ),
                   ],
                 ),
               ],

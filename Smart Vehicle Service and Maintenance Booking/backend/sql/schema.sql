@@ -143,6 +143,82 @@ CREATE TABLE IF NOT EXISTS booking_status_history (
   CONSTRAINT fk_history_user FOREIGN KEY (changed_by_user_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Feature: Inspection & quotation -------------------------------------------
+
+-- One inspection report per booking, written by the garage before quoting.
+CREATE TABLE IF NOT EXISTS inspections (
+  id                   INT          NOT NULL AUTO_INCREMENT,
+  booking_id           INT          NOT NULL,
+  inspected_by_user_id INT          NULL,
+  summary              TEXT         NOT NULL,
+  odometer_km          INT          NULL,
+  evidence_urls        JSON         NULL, -- photos, once uploads are added
+  inspected_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_inspections_booking (booking_id),
+  CONSTRAINT fk_inspections_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE CASCADE,
+  CONSTRAINT fk_inspections_user FOREIGN KEY (inspected_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS inspection_findings (
+  id                 INT          NOT NULL AUTO_INCREMENT,
+  inspection_id      INT          NOT NULL,
+  item_name          VARCHAR(120) NOT NULL,
+  item_condition     ENUM('good', 'attention', 'urgent') NOT NULL,
+  notes              VARCHAR(500) NULL,
+  recommended_action VARCHAR(500) NULL,
+  sort_order         INT          NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_findings_inspection (inspection_id, sort_order),
+  CONSTRAINT fk_findings_inspection FOREIGN KEY (inspection_id) REFERENCES inspections (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Every quotation version is kept. Only the latest "sent" one can be answered.
+CREATE TABLE IF NOT EXISTS quotations (
+  id                     INT           NOT NULL AUTO_INCREMENT,
+  booking_id             INT           NOT NULL,
+  version                INT           NOT NULL,
+  created_by_user_id     INT           NULL,
+  status                 ENUM('draft', 'sent', 'revision_requested', 'approved', 'rejected', 'expired')
+                         NOT NULL DEFAULT 'sent',
+  labor_total            DECIMAL(10,2) NOT NULL DEFAULT 0,
+  parts_total            DECIMAL(10,2) NOT NULL DEFAULT 0,
+  other_charges          DECIMAL(10,2) NOT NULL DEFAULT 0,
+  tax_percent            DECIMAL(5,2)  NOT NULL DEFAULT 0,
+  tax_amount             DECIMAL(10,2) NOT NULL DEFAULT 0,
+  grand_total            DECIMAL(10,2) NOT NULL,
+  estimated_minutes      INT           NULL,
+  valid_until            DATETIME      NULL,
+  garage_note            VARCHAR(1000) NULL,
+  -- Booking status to go back to if the customer turns down a quotation for
+  -- extra work (an earlier quotation was already approved).
+  resume_status          VARCHAR(30)   NULL,
+  customer_response_note VARCHAR(1000) NULL,
+  responded_by_user_id   INT           NULL,
+  sent_at                DATETIME      NULL,
+  responded_at           DATETIME      NULL,
+  created_at             DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_quotation_version (booking_id, version),
+  CONSTRAINT fk_quotations_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE CASCADE,
+  CONSTRAINT fk_quotations_creator FOREIGN KEY (created_by_user_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_quotations_responder FOREIGN KEY (responded_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS quotation_items (
+  id           INT           NOT NULL AUTO_INCREMENT,
+  quotation_id INT           NOT NULL,
+  item_type    ENUM('labor', 'part', 'fee') NOT NULL,
+  description  VARCHAR(255)  NOT NULL,
+  quantity     DECIMAL(10,2) NOT NULL DEFAULT 1,
+  unit_price   DECIMAL(10,2) NOT NULL,
+  line_total   DECIMAL(10,2) NOT NULL,
+  sort_order   INT           NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_items_quotation (quotation_id, sort_order),
+  CONSTRAINT fk_items_quotation FOREIGN KEY (quotation_id) REFERENCES quotations (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Feature: Admin panel ------------------------------------------------------
 
 -- Every admin action (verify a garage, deactivate a user, edit the service

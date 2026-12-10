@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/app_user.dart';
 import '../models/booking.dart';
+import '../models/quotation.dart';
 import '../services/api_client.dart';
 import '../services/booking_api.dart';
 
@@ -90,6 +91,27 @@ class BookingsController extends ChangeNotifier {
   /// Throws [ApiException].
   Future<Booking> changeStatus(int id, BookingStatus status, {String? note}) async {
     final booking = await _api.changeStatus(id, status, note: note);
+    _upsert(booking);
+    return booking;
+  }
+
+  /// Throws [ApiException].
+  Future<Booking> saveInspection(int id, Inspection inspection) async {
+    final booking = await _api.saveInspection(id, inspection);
+    _upsert(booking);
+    return booking;
+  }
+
+  /// Throws [ApiException].
+  Future<Booking> sendQuotation(int id, QuotationDraft draft) async {
+    final booking = await _api.sendQuotation(id, draft);
+    _upsert(booking);
+    return booking;
+  }
+
+  /// Throws [ApiException].
+  Future<Booking> respondToQuotation(int id, int quotationId, QuotationAnswer answer, {String? note}) async {
+    final booking = await _api.respondToQuotation(id, quotationId, answer, note: note);
     _upsert(booking);
     return booking;
   }

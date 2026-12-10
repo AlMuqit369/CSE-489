@@ -5,6 +5,8 @@ import '../../models/garage.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 
+export '../../widgets/reason_dialog.dart';
+
 /// "8 Dec 2026, 10:30 AM"
 String formatDateTime(DateTime d) => '${d.day} ${monthShort(d)} ${d.year}, ${formatTime(d)}';
 
@@ -31,113 +33,6 @@ class GarageStatusPill extends StatelessWidget {
           GarageStatus.suspended => Icons.block,
         },
       );
-}
-
-/// Asks the admin to confirm an action, optionally with a reason.
-/// Returns null if cancelled, otherwise the (possibly empty) reason.
-Future<String?> askForReason(
-  BuildContext context, {
-  required String title,
-  required String message,
-  required String confirmLabel,
-  bool reasonRequired = true,
-  bool askReason = true,
-  bool destructive = true,
-}) {
-  return showDialog<String>(
-    context: context,
-    builder: (_) => _ReasonDialog(
-      title: title,
-      message: message,
-      confirmLabel: confirmLabel,
-      reasonRequired: reasonRequired,
-      askReason: askReason,
-      destructive: destructive,
-    ),
-  );
-}
-
-class _ReasonDialog extends StatefulWidget {
-  const _ReasonDialog({
-    required this.title,
-    required this.message,
-    required this.confirmLabel,
-    required this.reasonRequired,
-    required this.askReason,
-    required this.destructive,
-  });
-
-  final String title;
-  final String message;
-  final String confirmLabel;
-  final bool reasonRequired;
-  final bool askReason;
-  final bool destructive;
-
-  @override
-  State<_ReasonDialog> createState() => _ReasonDialogState();
-}
-
-class _ReasonDialogState extends State<_ReasonDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _reason = TextEditingController();
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
-
-  void _confirm() {
-    if (!_formKey.currentState!.validate()) return;
-    Navigator.of(context).pop(_reason.text.trim());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.message),
-            if (widget.askReason) ...[
-              const SizedBox(height: 16),
-              TextFormField(
-                key: const Key('reason-field'),
-                controller: _reason,
-                autofocus: true,
-                maxLines: 3,
-                maxLength: 500,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  labelText: widget.reasonRequired ? 'Reason' : 'Note (optional)',
-                  hintText: widget.reasonRequired ? 'Shown to the account owner' : null,
-                ),
-                validator: (v) =>
-                    widget.reasonRequired && (v ?? '').trim().isEmpty ? 'Enter a reason.' : null,
-              ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(
-          key: const Key('reason-confirm'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 44),
-            backgroundColor: widget.destructive ? AppColors.error : AppColors.primary,
-          ),
-          onPressed: _confirm,
-          child: Text(widget.confirmLabel),
-        ),
-      ],
-    );
-  }
 }
 
 /// One audit-log line: what happened, to what, by whom and when.

@@ -2,6 +2,7 @@ import 'package:smart_vehicle_service/models/admin.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/booking.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
+import 'package:smart_vehicle_service/models/quotation.dart';
 import 'package:smart_vehicle_service/services/admin_api.dart';
 import 'package:smart_vehicle_service/services/booking_api.dart';
 import 'package:smart_vehicle_service/models/vehicle.dart';
@@ -144,19 +145,93 @@ class FakeBookingApi implements BookingApi {
     },
     'garage_owner': {
       BookingStatus.pending: [BookingStatus.confirmed, BookingStatus.rejected],
-      BookingStatus.confirmed: [BookingStatus.inProgress, BookingStatus.cancelled],
+      BookingStatus.confirmed: [BookingStatus.inspection, BookingStatus.inProgress, BookingStatus.cancelled],
+      BookingStatus.inspection: [BookingStatus.cancelled],
+      BookingStatus.quotationPending: [BookingStatus.cancelled],
+      BookingStatus.approved: [BookingStatus.inProgress, BookingStatus.cancelled],
       BookingStatus.inProgress: [BookingStatus.completed],
     },
   };
+
+  static const _quotable = [
+    BookingStatus.inspection,
+    BookingStatus.quotationPending,
+    BookingStatus.approved,
+    BookingStatus.inProgress,
+  ];
+
+  /// Where an extra-work quotation goes back to if declined (quotation id -> status).
+  final Map<int, BookingStatus?> _resume = {};
+  int _nextQuoteId = 500;
+
+  /// Last quotation the garage sent, as the app built it.
+  QuotationDraft? lastDraft;
+
+  /// A quotation with totals worked out like the API does.
+  static Quotation quotation({
+    int id = 1,
+    int version = 1,
+    QuotationStatus status = QuotationStatus.sent,
+    List<QuotationItem>? items,
+    double taxPercent = 0,
+    String? garageNote,
+    String? customerNote,
+  }) {
+    final lines =
+        items ??
+        const [
+          QuotationItem(type: QuoteItemType.part, description: 'Front brake pads', quantity: 1, unitPrice: 4200),
+          QuotationItem(type: QuoteItemType.labor, description: 'Brake service labour', quantity: 2, unitPrice: 400),
+        ];
+    double sum(QuoteItemType t) => lines.where((i) => i.type == t).fold(0.0, (a, i) => a + i.lineTotal);
+    final subtotal = lines.fold(0.0, (a, i) => a + i.lineTotal);
+    final tax = (subtotal * taxPercent).roundToDouble() / 100;
+    return Quotation(
+      id: id,
+      version: version,
+      status: status,
+      items: lines,
+      laborTotal: sum(QuoteItemType.labor),
+      partsTotal: sum(QuoteItemType.part),
+      otherCharges: sum(QuoteItemType.fee),
+      subtotal: subtotal,
+      taxPercent: taxPercent,
+      taxAmount: tax,
+      grandTotal: subtotal + tax,
+      estimatedMinutes: 90,
+      validUntil: DateTime.now().add(const Duration(days: 7)),
+      garageNote: garageNote,
+      customerNote: customerNote,
+      sentAt: DateTime(2026, 12, 1, 11),
+    );
+  }
+
+  static const sampleInspection = Inspection(
+    summary: 'Front pads are worn and squeal when braking.',
+    odometerKm: 52340,
+    inspectedBy: 'Demo Garage Owner',
+    findings: [
+      InspectionFinding(
+        itemName: 'Brakes',
+        condition: FindingCondition.urgent,
+        notes: 'Pads below 2 mm',
+        recommendedAction: 'Replace front pads',
+      ),
+      InspectionFinding(itemName: 'Tyres', condition: FindingCondition.good),
+    ],
+  );
 
   static Booking sample({
     int id = 1,
     BookingStatus status = BookingStatus.pending,
     List<BookingStatus> next = const [],
     DateTime? start,
+    Inspection? inspection,
+    List<Quotation> quotations = const [],
+    String role = 'customer',
   }) {
     final s = start ?? DateTime.now().add(const Duration(days: 2));
-    return Booking(
+    final b = Booking(
       id: id,
       code: 'SVS-2026-00000$id',
       status: status,
@@ -175,28 +250,61 @@ class FakeBookingApi implements BookingApi {
       nextStatuses: next,
       history: [BookingHistoryEntry(newStatus: BookingStatus.pending, changedAt: DateTime(2026, 12, 1, 9))],
     );
+    return _rebuild(b, role, status, b.history, inspection, quotations, next: next);
   }
 
-  Booking _with(Booking b, BookingStatus status, List<BookingHistoryEntry> history) => Booking(
-        id: b.id,
-        code: b.code,
-        status: status,
-        start: b.start,
-        end: b.end,
-        serviceName: b.serviceName,
-        startingPrice: b.startingPrice,
-        garageId: b.garageId,
-        garageName: b.garageName,
-        garageArea: b.garageArea,
-        vehicleName: b.vehicleName,
-        vehicleRegistration: b.vehicleRegistration,
-        vehicleType: b.vehicleType,
-        customerName: b.customerName,
-        customerPhone: b.customerPhone,
-        issueDescription: b.issueDescription,
-        nextStatuses: _transitions[role]![status] ?? const [],
-        history: history,
-      );
+  Booking _with(
+    Booking b,
+    BookingStatus status,
+    List<BookingHistoryEntry> history, {
+    Inspection? inspection,
+    List<Quotation>? quotations,
+  }) => _rebuild(b, role, status, history, inspection ?? b.inspection, quotations ?? b.quotations);
+
+  /// Copies [b] with a new status, history, report and quotations, and works
+  /// out the flags the API would send for [role].
+  static Booking _rebuild(
+    Booking b,
+    String role,
+    BookingStatus status,
+    List<BookingHistoryEntry> history,
+    Inspection? inspection,
+    List<Quotation> quotations, {
+    List<BookingStatus>? next,
+  }) {
+    final owner = role == 'garage_owner';
+    final latest = quotations.isEmpty ? null : quotations.first;
+    final priced = quotations.where((q) => q.status == QuotationStatus.sent || q.status == QuotationStatus.approved);
+    return Booking(
+      id: b.id,
+      code: b.code,
+      status: status,
+      start: b.start,
+      end: b.end,
+      serviceName: b.serviceName,
+      startingPrice: b.startingPrice,
+      garageId: b.garageId,
+      garageName: b.garageName,
+      garageArea: b.garageArea,
+      vehicleName: b.vehicleName,
+      vehicleRegistration: b.vehicleRegistration,
+      vehicleType: b.vehicleType,
+      customerName: b.customerName,
+      customerPhone: b.customerPhone,
+      issueDescription: b.issueDescription,
+      nextStatuses: next ?? _transitions[role]![status] ?? const [],
+      history: history,
+      inspection: inspection,
+      quotations: quotations,
+      quotationTotal: priced.isEmpty ? null : priced.first.grandTotal,
+      canEditInspection: owner && status == BookingStatus.inspection,
+      canSendQuotation: owner && inspection != null && _quotable.contains(status),
+      respondableQuotationId:
+          !owner && status == BookingStatus.quotationPending && latest?.status == QuotationStatus.sent
+          ? latest!.id
+          : null,
+    );
+  }
 
   @override
   Future<List<TimeSlot>> availability({required int garageId, required int serviceId, required DateTime date}) async =>
@@ -256,6 +364,141 @@ class FakeBookingApi implements BookingApi {
     bookings[i] = updated;
     return updated;
   }
+
+  BookingHistoryEntry _entry(BookingStatus from, BookingStatus to, String note) =>
+      BookingHistoryEntry(oldStatus: from, newStatus: to, note: note, changedAt: DateTime.now());
+
+  @override
+  Future<Booking> saveInspection(int bookingId, Inspection inspection) async {
+    final i = bookings.indexWhere((b) => b.id == bookingId);
+    final b = bookings[i];
+    if (role != 'garage_owner' || b.status != BookingStatus.inspection) {
+      throw const ApiException('Start the inspection first.', statusCode: 409);
+    }
+    if (inspection.summary.trim().length < 5) {
+      throw const ApiException(
+        'Please fix the highlighted fields.',
+        statusCode: 400,
+        fieldErrors: {'summary': 'Describe what you found (at least 5 characters).'},
+      );
+    }
+    final saved = Inspection(
+      summary: inspection.summary,
+      odometerKm: inspection.odometerKm,
+      findings: inspection.findings,
+      inspectedAt: DateTime.now(),
+      inspectedBy: 'Alex Morgan',
+    );
+    final urgent = saved.count(FindingCondition.urgent);
+    final updated = _with(b, b.status, [
+      ...b.history,
+      _entry(b.status, b.status, 'Inspection report saved${urgent > 0 ? ' ($urgent urgent)' : ''}'),
+    ], inspection: saved);
+    bookings[i] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Booking> sendQuotation(int bookingId, QuotationDraft draft) async {
+    final i = bookings.indexWhere((b) => b.id == bookingId);
+    final b = bookings[i];
+    if (role != 'garage_owner' || b.inspection == null || !_quotable.contains(b.status)) {
+      throw const ApiException("A quotation can't be sent right now.", statusCode: 409);
+    }
+    lastDraft = draft;
+    BookingStatus? resume;
+    if (b.status == BookingStatus.approved || b.status == BookingStatus.inProgress) {
+      resume = b.status;
+    } else if (b.status == BookingStatus.quotationPending && b.latestQuotation != null) {
+      resume = _resume[b.latestQuotation!.id];
+    }
+    final q = quotation(
+      id: _nextQuoteId++,
+      version: (b.latestQuotation?.version ?? 0) + 1,
+      items: draft.items,
+      taxPercent: draft.taxPercent,
+      garageNote: draft.garageNote,
+    );
+    _resume[q.id] = resume;
+    final older = [
+      for (final o in b.quotations) o.status == QuotationStatus.sent ? _withStatus(o, QuotationStatus.expired) : o,
+    ];
+    final updated = _with(
+      b,
+      BookingStatus.quotationPending,
+      [...b.history, _entry(b.status, BookingStatus.quotationPending, 'Quotation v${q.version} sent')],
+      quotations: [q, ...older],
+    );
+    bookings[i] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Booking> respondToQuotation(int bookingId, int quotationId, QuotationAnswer answer, {String? note}) async {
+    final i = bookings.indexWhere((b) => b.id == bookingId);
+    final b = bookings[i];
+    final q = b.latestQuotation;
+    if (role != 'customer' ||
+        q == null ||
+        q.id != quotationId ||
+        b.status != BookingStatus.quotationPending ||
+        q.status != QuotationStatus.sent) {
+      throw const ApiException('This quotation has already been answered.', statusCode: 409);
+    }
+    if (answer == QuotationAnswer.revise && (note ?? '').trim().isEmpty) {
+      throw const ApiException('Tell the garage what to change.', statusCode: 400);
+    }
+    final resume = _resume[q.id] ?? (b.approvedQuotation != null ? BookingStatus.approved : null);
+    final BookingStatus status;
+    if (answer == QuotationAnswer.approve) {
+      status = resume == BookingStatus.inProgress ? BookingStatus.inProgress : BookingStatus.approved;
+    } else {
+      status = resume ?? (answer == QuotationAnswer.revise ? BookingStatus.inspection : BookingStatus.cancelled);
+    }
+    final answered = _withStatus(q, switch (answer) {
+      QuotationAnswer.approve => QuotationStatus.approved,
+      QuotationAnswer.revise => QuotationStatus.revisionRequested,
+      QuotationAnswer.reject => QuotationStatus.rejected,
+    }, customerNote: note);
+    final updated = _with(
+      b,
+      status,
+      [
+        ...b.history,
+        _entry(
+          b.status,
+          status,
+          'Quotation v${q.version} ${switch (answer) {
+            QuotationAnswer.approve => 'approved',
+            QuotationAnswer.revise => 'sent back for changes',
+            QuotationAnswer.reject => 'declined',
+          }}',
+        ),
+      ],
+      quotations: [answered, ...b.quotations.skip(1)],
+    );
+    bookings[i] = updated;
+    return updated;
+  }
+
+  static Quotation _withStatus(Quotation q, QuotationStatus status, {String? customerNote}) => Quotation(
+    id: q.id,
+    version: q.version,
+    status: status,
+    items: q.items,
+    laborTotal: q.laborTotal,
+    partsTotal: q.partsTotal,
+    otherCharges: q.otherCharges,
+    subtotal: q.subtotal,
+    taxPercent: q.taxPercent,
+    taxAmount: q.taxAmount,
+    grandTotal: q.grandTotal,
+    estimatedMinutes: q.estimatedMinutes,
+    validUntil: q.validUntil,
+    garageNote: q.garageNote,
+    customerNote: customerNote ?? q.customerNote,
+    sentAt: q.sentAt,
+  );
 }
 
 /// In-memory stand-in for /api/admin, with the same status rules as the API.

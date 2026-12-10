@@ -4,11 +4,16 @@ import 'package:provider/provider.dart';
 
 import '../../models/app_user.dart';
 import '../../models/booking.dart';
+import '../../models/quotation.dart';
 import '../../services/api_client.dart';
 import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/reason_dialog.dart';
+import 'inspection_form_screen.dart';
+import 'quotation_builder_screen.dart';
+import 'quotation_widgets.dart';
 
 /// Asks for an optional reason. Owns its text controller so it is disposed
 /// only after the dialog's closing animation has finished.
@@ -112,6 +117,72 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     }
   }
 
+  /// Opens the inspection form or quotation builder; shows the result.
+  Future<void> _open(Widget screen) async {
+    final updated = await Navigator.of(context).push<Booking>(MaterialPageRoute(builder: (_) => screen));
+    if (updated != null && mounted) setState(() => _booking = updated);
+  }
+
+  Future<void> _answer(Booking b, QuotationAnswer answer) async {
+    final q = b.latestQuotation!;
+    final extraWork = b.approvedQuotation != null;
+    final note = await switch (answer) {
+      QuotationAnswer.approve => askForReason(
+        context,
+        title: 'Approve ${formatBdt(q.grandTotal)}?',
+        message: extraWork
+            ? 'The garage will do the extra work and the new total becomes ${formatBdt(q.grandTotal)}.'
+            : 'The garage will start the repair. You pay ${formatBdt(q.grandTotal)} when you collect the vehicle.',
+        confirmLabel: 'Approve',
+        askReason: false,
+        destructive: false,
+      ),
+      QuotationAnswer.revise => askForReason(
+        context,
+        title: 'Ask for changes',
+        message: 'Tell the garage what to change. They will send you a new quotation.',
+        confirmLabel: 'Send request',
+        reasonLabel: 'What should change?',
+        reasonHint: 'e.g. Please quote a cheaper brand of brake pads',
+        requiredMessage: 'Tell the garage what to change.',
+        destructive: false,
+      ),
+      QuotationAnswer.reject => askForReason(
+        context,
+        title: extraWork ? 'Decline the extra work?' : 'Decline the quotation?',
+        message: extraWork
+            ? 'The extra work will not be done. The garage carries on with the quotation you already approved.'
+            : 'This cancels the booking. Collect your vehicle from the garage.',
+        confirmLabel: extraWork ? 'Decline extra work' : 'Decline and cancel',
+        reasonRequired: false,
+      ),
+    };
+    if (note == null || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      final updated = await context.read<BookingsController>().respondToQuotation(
+        b.id,
+        q.id,
+        answer,
+        note: note.isEmpty ? null : note,
+      );
+      if (!mounted) return;
+      setState(() => _booking = updated);
+      showSnack(context, switch (answer) {
+        QuotationAnswer.approve => 'Quotation approved',
+        QuotationAnswer.revise => 'Change request sent to the garage',
+        QuotationAnswer.reject => 'Quotation declined',
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showSnack(context, e.message);
+      _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<String?> _askReason(BookingStatus target) => showDialog<String>(
         context: context,
         builder: (_) => _ReasonDialog(isReject: target == BookingStatus.rejected),
@@ -151,9 +222,11 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                         ],
                       ),
                     ),
-                  _header(b),
+                  _header(b, isOwner),
                   const SizedBox(height: 16),
                   _details(b, isOwner),
+                  ..._inspectionSection(b, isOwner),
+                  ..._quotationSection(b, isOwner),
                   if (b.nextStatuses.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     _actions(b),
@@ -168,7 +241,139 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     );
   }
 
-  Widget _header(Booking b) {
+  Widget _sectionTitle(String text) => Padding(
+    padding: const EdgeInsets.only(top: 24, bottom: 8),
+    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+  );
+
+  List<Widget> _inspectionSection(Booking b, bool isOwner) {
+    final report = b.inspection;
+    if (report == null && !b.canEditInspection) return const [];
+    return [
+      _sectionTitle('Inspection report'),
+      if (report != null)
+        InspectionCard(inspection: report)
+      else
+        const AppCard(
+          child: Text(
+            'Inspect the vehicle, then write what you found. The customer sees the report with your quotation.',
+            style: TextStyle(color: AppColors.muted),
+          ),
+        ),
+      if (b.canEditInspection)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: OutlinedButton.icon(
+            key: const Key('inspection-edit'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: _busy ? null : () => _open(InspectionFormScreen(booking: b)),
+            icon: Icon(report == null ? Icons.fact_check_outlined : Icons.edit_outlined),
+            label: Text(report == null ? 'Write inspection report' : 'Edit report'),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _quotationSection(Booking b, bool isOwner) {
+    final latest = b.latestQuotation;
+    if (latest == null && !b.canSendQuotation) return const [];
+    final older = b.quotations.skip(1).toList();
+    final canAnswer = b.respondableQuotationId != null && b.respondableQuotationId == latest?.id;
+    final String sendLabel;
+    if (latest == null) {
+      sendLabel = 'Send quotation';
+    } else if (b.status == BookingStatus.approved || b.status == BookingStatus.inProgress) {
+      sendLabel = 'Quote extra work';
+    } else if (latest.status == QuotationStatus.revisionRequested) {
+      sendLabel = 'Send revised quotation';
+    } else {
+      sendLabel = 'Send a new version';
+    }
+
+    return [
+      _sectionTitle('Quotation'),
+      if (latest != null) QuotationCard(quotation: latest, forCustomer: !isOwner),
+      if (latest == null)
+        const AppCard(
+          child: Text(
+            'List the labour, parts and fees. The customer approves the price before you start the repair.',
+            style: TextStyle(color: AppColors.muted),
+          ),
+        ),
+      if (canAnswer) ...[
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          key: const Key('quote-approve'),
+          onPressed: _busy ? null : () => _answer(b, QuotationAnswer.approve),
+          icon: const Icon(Icons.check),
+          label: Text('Approve ${formatBdt(latest!.grandTotal)}'),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                key: const Key('quote-revise'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                onPressed: _busy ? null : () => _answer(b, QuotationAnswer.revise),
+                child: const Text('Ask for changes'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                key: const Key('quote-decline'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.error,
+                  side: const BorderSide(color: AppColors.error),
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                onPressed: _busy ? null : () => _answer(b, QuotationAnswer.reject),
+                child: const Text('Decline'),
+              ),
+            ),
+          ],
+        ),
+      ],
+      if (b.canSendQuotation)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: FilledButton.icon(
+            key: const Key('quotation-send'),
+            onPressed: _busy ? null : () => _open(QuotationBuilderScreen(booking: b)),
+            icon: const Icon(Icons.request_quote_outlined),
+            label: Text(sendLabel),
+          ),
+        ),
+      if (older.isNotEmpty)
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            key: const Key('quotation-history'),
+            tilePadding: EdgeInsets.zero,
+            title: Text('Earlier versions (${older.length})'),
+            children: [
+              for (final q in older)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: QuotationCard(quotation: q, forCustomer: !isOwner),
+                ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  /// What the header says under the time: tells each side what happens next.
+  String _statusLine(Booking b, bool isOwner) {
+    if (!isOwner && b.respondableQuotationId != null) return 'Review the quotation below and approve it';
+    if (isOwner && b.status == BookingStatus.inspection && b.inspection == null) return 'Write the inspection report';
+    if (isOwner && b.status == BookingStatus.inspection) return 'Send the quotation to the customer';
+    if (!isOwner && b.status == BookingStatus.inspection) return 'The garage is inspecting your vehicle';
+    return b.status.description;
+  }
+
+  Widget _header(Booking b, bool isOwner) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -209,7 +414,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
             style: const TextStyle(color: Colors.white),
           ),
           const SizedBox(height: 4),
-          Text(b.status.description, style: const TextStyle(color: Colors.white70)),
+          Text(_statusLine(b, isOwner), style: const TextStyle(color: Colors.white70)),
         ],
       ),
     );
@@ -257,11 +462,22 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
             title: Text(b.vehicleName),
             subtitle: Text(b.vehicleRegistration),
           ),
-          ListTile(
-            leading: const Icon(Icons.payments_outlined, color: AppColors.primary),
-            title: Text('From ${formatBdt(b.startingPrice)}'),
-            subtitle: const Text('Final price is confirmed by the garage'),
-          ),
+          if (b.quotationTotal != null)
+            ListTile(
+              leading: const Icon(Icons.payments_outlined, color: AppColors.primary),
+              title: Text('${formatBdt(b.quotationTotal!)} quoted', key: const Key('booking-price')),
+              subtitle: Text(
+                b.latestQuotation?.status == QuotationStatus.sent
+                    ? (isOwner ? 'Waiting for the customer to approve' : 'Waiting for your approval')
+                    : 'Approved quotation',
+              ),
+            )
+          else
+            ListTile(
+              leading: const Icon(Icons.payments_outlined, color: AppColors.primary),
+              title: Text('From ${formatBdt(b.startingPrice)}', key: const Key('booking-price')),
+              subtitle: const Text('Final price is confirmed by the garage'),
+            ),
           if (b.issueDescription != null && b.issueDescription!.isNotEmpty)
             ListTile(
               leading: const Icon(Icons.notes, color: AppColors.primary),
@@ -282,11 +498,20 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
         for (final s in primary)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: FilledButton(
-              key: Key('booking-action-${s.apiValue}'),
-              onPressed: _busy ? null : () => _change(s),
-              child: Text(actionLabel(s)),
-            ),
+            // With an inspection on offer, starting straight away is the
+            // secondary choice (for simple jobs at the listed price).
+            child: s == BookingStatus.inProgress && b.nextStatuses.contains(BookingStatus.inspection)
+                ? FilledButton.tonal(
+                    key: Key('booking-action-${s.apiValue}'),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                    onPressed: _busy ? null : () => _change(s),
+                    child: const Text('Start service at the listed price'),
+                  )
+                : FilledButton(
+                    key: Key('booking-action-${s.apiValue}'),
+                    onPressed: _busy ? null : () => _change(s),
+                    child: Text(actionLabel(s)),
+                  ),
           ),
         for (final s in destructive)
           OutlinedButton(

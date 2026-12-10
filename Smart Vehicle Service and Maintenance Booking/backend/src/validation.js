@@ -227,7 +227,111 @@ function validateService(body) {
   };
 }
 
+// --- Inspection & quotation -------------------------------------------------
+
+const FINDING_CONDITIONS = ['good', 'attention', 'urgent'];
+const QUOTE_ITEM_TYPES = ['labor', 'part', 'fee'];
+
+const round2 = (n) => Math.round(n * 100) / 100;
+const text = (v) => String(v ?? '').trim();
+
+/** Validates an inspection report: summary, odometer and checklist findings. */
+function validateInspection(body) {
+  const errors = {};
+  const summary = text(body.summary);
+  const odometer = optionalInt(body.odometer_km);
+  const list = Array.isArray(body.findings) ? body.findings : [];
+
+  if (summary.length < 5) errors.summary = 'Describe what you found (at least 5 characters).';
+  else if (summary.length > 2000) errors.summary = 'Keep the summary under 2000 characters.';
+  if (odometer !== undefined && (!Number.isInteger(odometer) || odometer < 0 || odometer > 2000000)) {
+    errors.odometer_km = 'Enter the odometer reading in km (0 - 2,000,000).';
+  }
+  if (body.findings !== undefined && !Array.isArray(body.findings)) errors.findings = 'Send a list of findings.';
+  if (list.length > 40) errors.findings = 'Add at most 40 checklist items.';
+
+  const findings = list.slice(0, 40).map((f, i) => {
+    const item = {
+      itemName: text(f && f.item_name),
+      condition: text(f && f.condition),
+      notes: text(f && f.notes) || null,
+      recommendedAction: text(f && f.recommended_action) || null,
+    };
+    if (!item.itemName || item.itemName.length > 120) errors[`findings.${i}`] = 'Each item needs a name (max 120 characters).';
+    else if (!FINDING_CONDITIONS.includes(item.condition)) errors[`findings.${i}`] = 'Choose Good, Needs attention or Urgent.';
+    else if ((item.notes || '').length > 500 || (item.recommendedAction || '').length > 500) {
+      errors[`findings.${i}`] = 'Keep notes under 500 characters.';
+    }
+    return item;
+  });
+
+  return { errors, value: { summary, odometerKm: odometer ?? null, findings } };
+}
+
+/**
+ * Validates a quotation and works out its totals on the server (the app's
+ * numbers are never trusted). Tax is a percentage of the subtotal.
+ */
+function validateQuotation(body) {
+  const errors = {};
+  const list = Array.isArray(body.items) ? body.items : [];
+  const taxPercent = body.tax_percent === undefined || body.tax_percent === '' ? 0 : Number(body.tax_percent);
+  const minutes = optionalInt(body.estimated_minutes);
+  const validDays = body.valid_days === undefined || body.valid_days === '' ? 7 : Number(body.valid_days);
+  const note = text(body.garage_note);
+
+  if (!list.length) errors.items = 'Add at least one line (labour, part or fee).';
+  else if (list.length > 50) errors.items = 'Add at most 50 lines.';
+
+  const items = list.slice(0, 50).map((it, i) => {
+    const type = text(it && it.item_type);
+    const description = text(it && it.description);
+    const quantity = Number(it && it.quantity);
+    const unitPrice = Number(it && it.unit_price);
+    if (!QUOTE_ITEM_TYPES.includes(type)) errors[`items.${i}`] = 'Choose Labour, Part or Fee.';
+    else if (description.length < 2 || description.length > 255) errors[`items.${i}`] = 'Describe the line (2 - 255 characters).';
+    else if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 10000) errors[`items.${i}`] = 'Quantity must be more than 0.';
+    else if (!Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > 1000000) errors[`items.${i}`] = 'Enter a price between 0 and 1,000,000.';
+    const q = round2(quantity);
+    const p = round2(unitPrice);
+    return { type, description, quantity: q, unitPrice: p, lineTotal: round2(q * p) };
+  });
+
+  if (!Number.isFinite(taxPercent) || taxPercent < 0 || taxPercent > 100) errors.tax_percent = 'Tax must be 0 - 100%.';
+  if (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 5 || minutes > 43200)) {
+    errors.estimated_minutes = 'Estimated time must be 5 minutes to 30 days.';
+  }
+  if (!Number.isInteger(validDays) || validDays < 1 || validDays > 30) errors.valid_days = 'Valid for 1 - 30 days.';
+  if (note.length > 1000) errors.garage_note = 'Keep the note under 1000 characters.';
+
+  const sum = (type) => round2(items.filter((i) => i.type === type).reduce((a, i) => a + i.lineTotal, 0));
+  const laborTotal = sum('labor');
+  const partsTotal = sum('part');
+  const otherCharges = sum('fee');
+  const subtotal = round2(laborTotal + partsTotal + otherCharges);
+  const tax = round2((subtotal * (Number.isFinite(taxPercent) ? taxPercent : 0)) / 100);
+
+  return {
+    errors,
+    value: {
+      items,
+      laborTotal,
+      partsTotal,
+      otherCharges,
+      taxPercent: round2(taxPercent),
+      taxAmount: tax,
+      grandTotal: round2(subtotal + tax),
+      estimatedMinutes: minutes ?? null,
+      validDays,
+      garageNote: note || null,
+    },
+  };
+}
+
 module.exports = {
+  validateInspection,
+  validateQuotation,
+  FINDING_CONDITIONS,
   validateRegistration,
   validateLogin,
   validateVehicle,

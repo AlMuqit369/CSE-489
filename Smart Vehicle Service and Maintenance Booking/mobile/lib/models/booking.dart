@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'quotation.dart';
 import 'vehicle.dart';
 
 enum BookingStatus {
   pending('pending', 'Pending', 'Waiting for the garage to confirm', AppColors.accent, Icons.hourglass_top),
   confirmed('confirmed', 'Confirmed', 'Garage confirmed your booking', AppColors.primary, Icons.event_available),
   inspection('inspection', 'Inspection', 'Vehicle is being inspected', AppColors.primary, Icons.search),
-  quotationPending('quotation_pending', 'Quotation ready', 'Review the quotation', AppColors.accent, Icons.request_quote),
-  approved('approved', 'Approved', 'Quotation approved', AppColors.primary, Icons.thumb_up_alt_outlined),
+  quotationPending('quotation_pending', 'Awaiting approval', "Quotation sent, waiting for the customer's approval",
+      AppColors.accent, Icons.request_quote),
+  approved('approved', 'Approved', 'Quotation approved, repair can start', AppColors.primary, Icons.thumb_up_alt_outlined),
   inProgress('in_progress', 'In progress', 'Service in progress', Color(0xFF2D6CDF), Icons.build_circle_outlined),
   completed('completed', 'Completed', 'Service completed', Color(0xFF2E7D32), Icons.check_circle_outline),
   readyForPickup('ready_for_pickup', 'Ready for pickup', 'Vehicle ready for pickup', Color(0xFF2E7D32), Icons.local_parking),
@@ -34,6 +36,7 @@ enum BookingStatus {
 /// Button text for moving a booking to [target].
 String actionLabel(BookingStatus target) => switch (target) {
       BookingStatus.confirmed => 'Accept booking',
+      BookingStatus.inspection => 'Start inspection',
       BookingStatus.rejected => 'Reject',
       BookingStatus.inProgress => 'Start service',
       BookingStatus.completed => 'Mark completed',
@@ -87,6 +90,12 @@ class Booking {
     this.issueDescription,
     this.nextStatuses = const [],
     this.history = const [],
+    this.quotationTotal,
+    this.inspection,
+    this.quotations = const [],
+    this.canEditInspection = false,
+    this.canSendQuotation = false,
+    this.respondableQuotationId,
   });
 
   final int id;
@@ -113,6 +122,30 @@ class Booking {
   /// Status changes the signed-in user is allowed to make (decided by the API).
   final List<BookingStatus> nextStatuses;
   final List<BookingHistoryEntry> history;
+
+  /// Total of the latest sent or approved quotation, if any.
+  final double? quotationTotal;
+
+  /// Only filled by the details endpoint.
+  final Inspection? inspection;
+
+  /// Every quotation version, newest first.
+  final List<Quotation> quotations;
+  final bool canEditInspection;
+  final bool canSendQuotation;
+
+  /// Set when the signed-in customer can approve, revise or decline this quotation.
+  final int? respondableQuotationId;
+
+  Quotation? get latestQuotation => quotations.isEmpty ? null : quotations.first;
+
+  /// The quotation that currently sets the price (latest approved one).
+  Quotation? get approvedQuotation {
+    for (final q in quotations) {
+      if (q.status == QuotationStatus.approved) return q;
+    }
+    return null;
+  }
 
   factory Booking.fromJson(Map<String, dynamic> json) {
     final garage = json['garage'] as Map<String, dynamic>;
@@ -144,6 +177,14 @@ class Booking {
       history: (json['history'] as List? ?? const [])
           .map((h) => BookingHistoryEntry.fromJson(h as Map<String, dynamic>))
           .toList(),
+      quotationTotal: (json['quotation_total'] as num?)?.toDouble(),
+      inspection: json['inspection'] == null ? null : Inspection.fromJson(json['inspection'] as Map<String, dynamic>),
+      quotations: (json['quotations'] as List? ?? const [])
+          .map((q) => Quotation.fromJson(q as Map<String, dynamic>))
+          .toList(),
+      canEditInspection: json['can_edit_inspection'] as bool? ?? false,
+      canSendQuotation: json['can_send_quotation'] as bool? ?? false,
+      respondableQuotationId: (json['respondable_quotation_id'] as num?)?.toInt(),
     );
   }
 }

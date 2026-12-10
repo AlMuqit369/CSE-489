@@ -60,7 +60,7 @@ in the repository. They are recreated by `flutter run` and `npm install`.
 | GET | `/api/bookings/:id` | that customer or garage owner |
 | POST | `/api/bookings/:id/status` `{status, note}` | per role, see below |
 
-Status rules: customer `pending|confirmed → cancelled`; garage owner `pending → confirmed|rejected`, `confirmed → in_progress|cancelled`, `in_progress → completed`.
+Status rules: customer `pending|confirmed → cancelled`; garage owner `pending → confirmed|rejected`, `confirmed → inspection|in_progress|cancelled`, `inspection|quotation_pending → cancelled`, `approved → in_progress|cancelled`, `in_progress → completed`. Simple jobs at the listed price can still go straight from `confirmed` to `in_progress`.
 
 **Feature 5 – Admin panel** (sign in with an admin account)
 - *Home*: garages waiting for verification, platform totals (garages, customers, garage owners, deactivated accounts, bookings, services) and the latest admin actions, with a full **Activity log**.
@@ -83,6 +83,22 @@ Status rules: customer `pending|confirmed → cancelled`; garage owner `pending 
 | GET | `/api/admin/audit-logs?target_type=` | admin |
 
 Garage status rules: `pending → verified|rejected`, `verified → suspended`, `suspended → verified`, `rejected → verified`.
+
+**Feature 6 – Inspection & quotation**
+- Garage owner: on a confirmed booking tap **Start inspection** → **Write inspection report**: odometer reading, a checklist (Engine, Brakes, Tyres, Battery, … plus your own items) marked *Good / Needs attention / Urgent* with notes and recommended actions, and a summary for the customer. The odometer reading also updates the vehicle's mileage.
+- Then **Send quotation**: lines of labour, parts and fees (quantity × price), tax %, time needed and how many days it stays valid. Totals update as you type; the API works them out again and stores them, so the app's numbers are never trusted.
+- Customer: sees the report and the itemised quotation on the booking and can **Approve**, **Ask for changes** (with a note; the booking goes back to the garage) or **Decline** (cancels the booking). An expired or replaced quotation can't be approved.
+- Every version is kept (*Earlier versions*), and the booking list and Home show the quoted price.
+- **Extra work**: during an approved repair the garage can **Quote extra work** with a new version. The repair waits for the customer; approving or declining both send it back to the repair, at the new or the old price.
+- The repair can only start after the customer approves. Each step appears in the booking timeline.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| PUT | `/api/bookings/:id/inspection` `{summary, odometer_km, findings:[{item_name, condition, notes, recommended_action}]}` | garage owner, while in inspection |
+| POST | `/api/bookings/:id/quotations` `{items:[{item_type, description, quantity, unit_price}], tax_percent, estimated_minutes, valid_days, garage_note}` | garage owner, after the report |
+| POST | `/api/bookings/:id/quotations/:quotationId/respond` `{action: approve\|revise\|reject, note}` | that customer |
+
+`GET /api/bookings/:id` now also returns `inspection`, `quotations` (newest first), `can_edit_inspection`, `can_send_quotation` and `respondable_quotation_id`.
 
 ## 1. Start MySQL (XAMPP)
 
