@@ -10,10 +10,12 @@ import '../../models/quotation.dart';
 import '../../services/api_client.dart';
 import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
+import '../../state/vehicles_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/reason_dialog.dart';
 import '../reviews/review_widgets.dart';
+import '../vehicles/vehicle_details_screen.dart';
 import 'inspection_form_screen.dart';
 import 'invoice_builder_screen.dart';
 import 'invoice_widgets.dart';
@@ -367,6 +369,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   ..._progressSection(b),
                   ..._invoiceSection(b, role),
                   ..._reviewSection(b, role),
+                  ..._nextServiceSection(b, role),
                   if (b.nextStatuses.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     _actions(b),
@@ -605,6 +608,58 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     return [
       _sectionTitle(isCustomer ? 'Your review' : 'Customer review'),
       ReviewTile(review: review, showAuthor: !isCustomer, footer: footer),
+    ];
+  }
+
+  /// After delivery the customer can set a reminder for the next service
+  /// (the service history entry itself is added by the API).
+  List<Widget> _nextServiceSection(Booking b, UserRole? role) {
+    if (role != UserRole.customer || b.status != BookingStatus.delivered) return const [];
+    final vehicle = context.watch<VehiclesController>().vehicles.where((v) => v.id == b.vehicleId).firstOrNull;
+    if (vehicle == null) return const [];
+    final now = DateTime.now();
+    return [
+      const SizedBox(height: 16),
+      AppCard(
+        key: const Key('next-service-card'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Saved to your service history',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Get reminded when ${vehicle.displayName} is due again.',
+              style: const TextStyle(color: AppColors.muted),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                FilledButton.tonalIcon(
+                  key: const Key('next-service-reminder'),
+                  onPressed: () => VehicleDetailsScreen.openReminderForm(
+                    context,
+                    vehicle,
+                    initialTitle: b.serviceName,
+                    initialDueDate: DateTime(now.year, now.month + 6, now.day),
+                  ),
+                  icon: const Icon(Icons.add_alert_outlined, size: 18),
+                  label: const Text('Set a reminder'),
+                ),
+                TextButton(
+                  key: const Key('next-service-history'),
+                  onPressed: () => VehicleDetailsScreen.open(context, vehicle.id),
+                  child: const Text('View history'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     ];
   }
 

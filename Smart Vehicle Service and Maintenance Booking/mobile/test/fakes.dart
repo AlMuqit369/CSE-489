@@ -3,6 +3,7 @@ import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/booking.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
 import 'package:smart_vehicle_service/models/invoice.dart';
+import 'package:smart_vehicle_service/models/maintenance.dart';
 import 'package:smart_vehicle_service/models/mechanic.dart';
 import 'package:smart_vehicle_service/models/quotation.dart';
 import 'package:smart_vehicle_service/models/review.dart';
@@ -13,10 +14,23 @@ import 'package:smart_vehicle_service/services/api_client.dart';
 import 'package:smart_vehicle_service/services/garage_api.dart';
 import 'package:smart_vehicle_service/services/vehicle_api.dart';
 
-/// In-memory stand-in for /api/vehicles.
+/// In-memory stand-in for /api/vehicles, with service history and reminders.
+/// Urgency is worked out like the API: overdue, soon (14 days / 500 km), planned.
 class FakeVehicleApi implements VehicleApi {
   final List<Vehicle> vehicles = [];
   int _nextId = 1;
+
+  /// Raw stored data; read the API methods for what the app sees.
+  final List<ServiceRecord> records = [];
+  final Map<int, int> _recordVehicle = {};
+  final List<StoredReminder> storedReminders = [];
+  int _nextRecordId = 1;
+  int _nextReminderId = 1;
+
+  static DateTime get _today {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
 
   Vehicle _build(int id, VehicleInput i) => Vehicle(
         id: id,
@@ -27,6 +41,42 @@ class FakeVehicleApi implements VehicleApi {
         modelYear: i.modelYear,
         mileageKm: i.mileageKm,
       );
+
+  Vehicle _vehicle(int id) {
+    final v = vehicles.firstWhere(
+      (x) => x.id == id,
+      orElse: () => throw const ApiException('Vehicle not found.', statusCode: 404),
+    );
+    final history = _history(id);
+    final active = _reminders(v).active;
+    return Vehicle(
+      id: v.id,
+      registrationNumber: v.registrationNumber,
+      make: v.make,
+      model: v.model,
+      type: v.type,
+      modelYear: v.modelYear,
+      mileageKm: v.mileageKm,
+      lastServiceDate: history.isEmpty ? null : history.first.serviceDate,
+      nextReminder: active.isEmpty ? null : active.first,
+      dueReminders: active.where((r) => r.urgency != ReminderUrgency.planned).length,
+    );
+  }
+
+  void _setMileage(int id, int km) {
+    final i = vehicles.indexWhere((x) => x.id == id);
+    final v = vehicles[i];
+    if (v.mileageKm != null && v.mileageKm! >= km) return;
+    vehicles[i] = Vehicle(
+      id: v.id,
+      registrationNumber: v.registrationNumber,
+      make: v.make,
+      model: v.model,
+      type: v.type,
+      modelYear: v.modelYear,
+      mileageKm: km,
+    );
+  }
 
   void _checkDuplicate(VehicleInput i, {int? exceptId}) {
     final reg = i.registrationNumber.trim().toUpperCase();
@@ -40,14 +90,14 @@ class FakeVehicleApi implements VehicleApi {
   }
 
   @override
-  Future<List<Vehicle>> list() async => List.of(vehicles.reversed);
+  Future<List<Vehicle>> list() async => [for (final v in vehicles.reversed) _vehicle(v.id)];
 
   @override
   Future<Vehicle> create(VehicleInput input) async {
     _checkDuplicate(input);
     final v = _build(_nextId++, input);
     vehicles.add(v);
-    return v;
+    return _vehicle(v.id);
   }
 
   @override
@@ -55,11 +105,279 @@ class FakeVehicleApi implements VehicleApi {
     _checkDuplicate(input, exceptId: id);
     final v = _build(id, input);
     vehicles[vehicles.indexWhere((x) => x.id == id)] = v;
-    return v;
+    return _vehicle(id);
   }
 
   @override
-  Future<void> delete(int id) async => vehicles.removeWhere((v) => v.id == id);
+  Future<void> delete(int id) async {
+    vehicles.removeWhere((v) => v.id == id);
+    storedReminders.removeWhere((r) => r.vehicleId == id);
+  }
+
+  @override
+  Future<Vehicle> updateMileage(int vehicleId, int km) async {
+    final v = _vehicle(vehicleId);
+    if (v.mileageKm != null && km < v.mileageKm!) {
+      throw ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'mileage_km': 'It was ${v.mileageKm} km.'});
+    }
+    _setMileage(vehicleId, km);
+    return _vehicle(vehicleId);
+  }
+
+  // --- History -----------------------------------------------------------------
+
+  List<ServiceRecord> _history(int vehicleId) =>
+      records.where((r) => _recordVehicle[r.id] == vehicleId).toList()
+        ..sort((a, b) => b.serviceDate.compareTo(a.serviceDate) != 0
+            ? b.serviceDate.compareTo(a.serviceDate)
+            : b.id.compareTo(a.id));
+
+  /// Adds an entry as if a booking had been delivered.
+  ServiceRecord addBookingRecord(int vehicleId, ServiceRecord record) {
+    final r = ServiceRecord(
+      id: _nextRecordId++,
+      title: record.title,
+      serviceDate: record.serviceDate,
+      fromBooking: true,
+      notes: record.notes,
+      odometerKm: record.odometerKm,
+      cost: record.cost,
+      garageName: record.garageName,
+      warrantyUntil: record.warrantyUntil,
+      underWarranty: record.warrantyUntil != null && !record.warrantyUntil!.isBefore(_today),
+      bookingId: record.bookingId,
+      bookingCode: record.bookingCode,
+    );
+    records.add(r);
+    _recordVehicle[r.id] = vehicleId;
+    return r;
+  }
+
+  ServiceRecord _fromInput(int id, ServiceRecordInput i) {
+    if (i.title.trim().length < 2) {
+      throw const ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'title': 'Say what was done, e.g. Oil change.'});
+    }
+    if (i.serviceDate.isAfter(_today)) {
+      throw const ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'service_date': 'The service date cannot be in the future.'});
+    }
+    return ServiceRecord(
+      id: id,
+      title: i.title.trim(),
+      serviceDate: i.serviceDate,
+      notes: i.notes.trim().isEmpty ? null : i.notes.trim(),
+      odometerKm: i.odometerKm,
+      cost: i.cost,
+      garageName: i.garageName.trim().isEmpty ? null : i.garageName.trim(),
+      warrantyUntil: i.warrantyUntil,
+      underWarranty: i.warrantyUntil != null && !i.warrantyUntil!.isBefore(_today),
+    );
+  }
+
+  ServiceRecord _editable(int vehicleId, int recordId) {
+    final r = records.firstWhere(
+      (x) => x.id == recordId && _recordVehicle[x.id] == vehicleId,
+      orElse: () => throw const ApiException('History entry not found.', statusCode: 404),
+    );
+    if (r.fromBooking) {
+      throw const ApiException('Services booked through the app cannot be changed.', statusCode: 409);
+    }
+    return r;
+  }
+
+  @override
+  Future<List<ServiceRecord>> history(int vehicleId) async {
+    _vehicle(vehicleId);
+    return _history(vehicleId);
+  }
+
+  @override
+  Future<(ServiceRecord, Vehicle)> addRecord(int vehicleId, ServiceRecordInput input) async {
+    _vehicle(vehicleId);
+    final r = _fromInput(_nextRecordId++, input);
+    records.add(r);
+    _recordVehicle[r.id] = vehicleId;
+    if (r.odometerKm != null) _setMileage(vehicleId, r.odometerKm!);
+    return (r, _vehicle(vehicleId));
+  }
+
+  @override
+  Future<(ServiceRecord, Vehicle)> updateRecord(int vehicleId, int recordId, ServiceRecordInput input) async {
+    final old = _editable(vehicleId, recordId);
+    final r = _fromInput(old.id, input);
+    records[records.indexOf(old)] = r;
+    if (r.odometerKm != null) _setMileage(vehicleId, r.odometerKm!);
+    return (r, _vehicle(vehicleId));
+  }
+
+  @override
+  Future<void> deleteRecord(int vehicleId, int recordId) async => records.remove(_editable(vehicleId, recordId));
+
+  // --- Reminders ---------------------------------------------------------------
+
+  Reminder _view(StoredReminder s, Vehicle v) {
+    final days = s.completed || s.dueDate == null ? null : s.dueDate!.difference(_today).inDays;
+    final km = s.completed || s.dueKm == null || v.mileageKm == null ? null : s.dueKm! - v.mileageKm!;
+    ReminderUrgency? urgency;
+    if (!s.completed) {
+      urgency = (days != null && days < 0) || (km != null && km <= 0)
+          ? ReminderUrgency.overdue
+          : (days != null && days <= 14) || (km != null && km <= 500)
+              ? ReminderUrgency.soon
+              : ReminderUrgency.planned;
+    }
+    return Reminder(
+      id: s.id,
+      vehicleId: s.vehicleId,
+      title: s.title,
+      notes: s.notes,
+      dueDate: s.dueDate,
+      dueKm: s.dueKm,
+      repeatMonths: s.repeatMonths,
+      repeatKm: s.repeatKm,
+      completed: s.completed,
+      daysLeft: days,
+      kmLeft: km,
+      urgency: urgency,
+      completedAt: s.completedAt,
+      completedKm: s.completedKm,
+    );
+  }
+
+  ReminderList _reminders(Vehicle v) {
+    final mine = storedReminders.where((r) => r.vehicleId == v.id).map((s) => _view(s, v)).toList();
+    int rank(Reminder r) => ReminderUrgency.values.indexOf(r.urgency!);
+    final active = mine.where((r) => !r.completed).toList()
+      ..sort((a, b) {
+        final c = rank(a).compareTo(rank(b));
+        if (c != 0) return c;
+        return (a.daysLeft ?? 1 << 30).compareTo(b.daysLeft ?? 1 << 30);
+      });
+    final done = mine.where((r) => r.completed).toList()..sort((a, b) => b.id.compareTo(a.id));
+    return ReminderList(active: active, completed: done);
+  }
+
+  StoredReminder _validate(Vehicle v, int id, ReminderInput i) {
+    final errors = <String, String>{};
+    if (i.title.trim().length < 2) errors['title'] = 'Say what is due, e.g. Oil change.';
+    if (i.dueDate == null && i.dueKm == null) errors['due_date'] = 'Set a date, a mileage, or both.';
+    if (i.dueDate != null && i.dueDate!.isBefore(_today)) errors['due_date'] = 'Choose today or a later date.';
+    if (i.dueKm != null && v.mileageKm != null && i.dueKm! <= v.mileageKm!) {
+      errors['due_odometer_km'] = 'The vehicle is already at ${v.mileageKm} km.';
+    }
+    if (i.repeatMonths != null && i.dueDate == null) errors['repeat_months'] = 'Set a due date to repeat by months.';
+    if (i.repeatKm != null && i.dueKm == null) errors['repeat_km'] = 'Set a due mileage to repeat by km.';
+    if (errors.isNotEmpty) {
+      throw ApiException('Please fix the highlighted fields.', statusCode: 400, fieldErrors: errors);
+    }
+    return StoredReminder(
+      id: id,
+      vehicleId: v.id,
+      title: i.title.trim(),
+      notes: i.notes.trim().isEmpty ? null : i.notes.trim(),
+      dueDate: i.dueDate,
+      dueKm: i.dueKm,
+      repeatMonths: i.repeatMonths,
+      repeatKm: i.repeatKm,
+    );
+  }
+
+  StoredReminder _stored(int vehicleId, int reminderId) => storedReminders.firstWhere(
+        (r) => r.id == reminderId && r.vehicleId == vehicleId,
+        orElse: () => throw const ApiException('Reminder not found.', statusCode: 404),
+      );
+
+  @override
+  Future<ReminderList> reminders(int vehicleId) async => _reminders(_vehicle(vehicleId));
+
+  @override
+  Future<Reminder> addReminder(int vehicleId, ReminderInput input) async {
+    final v = _vehicle(vehicleId);
+    final s = _validate(v, _nextReminderId++, input);
+    storedReminders.add(s);
+    return _view(s, v);
+  }
+
+  @override
+  Future<Reminder> updateReminder(int vehicleId, int reminderId, ReminderInput input) async {
+    final old = _stored(vehicleId, reminderId);
+    if (old.completed) throw const ApiException('This reminder is already done.', statusCode: 409);
+    final v = _vehicle(vehicleId);
+    final s = _validate(v, old.id, input);
+    storedReminders[storedReminders.indexOf(old)] = s;
+    return _view(s, v);
+  }
+
+  @override
+  Future<void> deleteReminder(int vehicleId, int reminderId) async =>
+      storedReminders.remove(_stored(vehicleId, reminderId));
+
+  @override
+  Future<ReminderDone> completeReminder(int vehicleId, int reminderId,
+      {int? odometerKm, bool addToHistory = false}) async {
+    final s = _stored(vehicleId, reminderId);
+    if (s.completed) throw const ApiException('This reminder is already done.', statusCode: 409);
+    final before = _vehicle(vehicleId);
+    if (odometerKm != null && before.mileageKm != null && odometerKm < before.mileageKm!) {
+      throw ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'odometer_km': 'The vehicle is already at ${before.mileageKm} km.'});
+    }
+    if (odometerKm != null) _setMileage(vehicleId, odometerKm);
+    final reading = odometerKm ?? before.mileageKm;
+    s
+      ..completed = true
+      ..completedAt = DateTime.now()
+      ..completedKm = reading;
+    StoredReminder? next;
+    if (s.repeatMonths != null || s.repeatKm != null) {
+      final t = _today;
+      next = StoredReminder(
+        id: _nextReminderId++,
+        vehicleId: vehicleId,
+        title: s.title,
+        notes: s.notes,
+        dueDate: s.repeatMonths == null ? null : DateTime(t.year, t.month + s.repeatMonths!, t.day),
+        dueKm: s.repeatKm == null ? null : (reading ?? s.dueKm!) + s.repeatKm!,
+        repeatMonths: s.repeatMonths,
+        repeatKm: s.repeatKm,
+      );
+      storedReminders.add(next);
+    }
+    if (addToHistory) {
+      final r = ServiceRecord(id: _nextRecordId++, title: s.title, serviceDate: _today, notes: s.notes, odometerKm: reading);
+      records.add(r);
+      _recordVehicle[r.id] = vehicleId;
+    }
+    final v = _vehicle(vehicleId);
+    return ReminderDone(reminder: _view(s, v), next: next == null ? null : _view(next, v), vehicle: v);
+  }
+}
+
+class StoredReminder {
+  StoredReminder({
+    required this.id,
+    required this.vehicleId,
+    required this.title,
+    this.notes,
+    this.dueDate,
+    this.dueKm,
+    this.repeatMonths,
+    this.repeatKm,
+  });
+
+  final int id;
+  final int vehicleId;
+  final String title;
+  final String? notes;
+  DateTime? dueDate;
+  final int? dueKm;
+  final int? repeatMonths;
+  final int? repeatKm;
+  bool completed = false;
+  DateTime? completedAt;
+  int? completedKm;
 }
 
 /// In-memory stand-in for /api/garages and /api/services.
@@ -369,6 +687,7 @@ class FakeBookingApi implements BookingApi {
       vehicleName: 'Toyota Corolla',
       vehicleRegistration: 'GA-1234',
       vehicleType: VehicleType.sedan,
+      vehicleId: 1,
       customerName: 'Alex Morgan',
       customerPhone: '01712345678',
       nextStatuses: next,
@@ -407,6 +726,7 @@ class FakeBookingApi implements BookingApi {
     total: input.total,
     amountPaid: paid,
     notes: input.notes,
+    warrantyMonths: input.warrantyMonths == 0 ? null : input.warrantyMonths,
     issuedAt: DateTime(2026, 12, 3, 15),
     dueAt: DateTime(2026, 12, 3 + input.dueDays, 15),
     paidAt: paid >= input.total ? DateTime(2026, 12, 3, 16) : null,
@@ -487,6 +807,7 @@ class FakeBookingApi implements BookingApi {
       vehicleName: b.vehicleName,
       vehicleRegistration: b.vehicleRegistration,
       vehicleType: b.vehicleType,
+      vehicleId: b.vehicleId,
       customerName: b.customerName,
       customerPhone: mechanicRole ? null : b.customerPhone, // the API hides it from mechanics
       issueDescription: b.issueDescription,

@@ -14,6 +14,7 @@ const {
 const { effectiveStatus, loadInspection, loadQuotations } = require('../quotationData');
 const { invoiceDraft, loadInvoice } = require('../invoiceData');
 const { REVIEW_EDIT_DAYS, loadReview, refreshGarageRating } = require('../reviewData');
+const { recordDeliveredBooking } = require('../maintenanceData');
 
 // Service booking: customers book a garage service for one of their vehicles;
 // garage owners accept, reject, start and complete bookings.
@@ -552,6 +553,8 @@ router.post('/:id/status', async (req, res) => {
         [row.id],
       );
     }
+    // The car is back with its owner: write the job to its service history.
+    if (status === 'delivered') await recordDeliveredBooking(conn, row.id);
     // A cancelled job's unanswered quotation can no longer be approved.
     if (status === 'cancelled') {
       await conn.query("UPDATE quotations SET status = 'expired' WHERE booking_id = ? AND status = 'sent'", [row.id]);
@@ -912,8 +915,8 @@ router.post('/:id/invoice', requireRole('garage_owner'), async (req, res) => {
 
     const [created] = await conn.query(
       `INSERT INTO invoices (booking_id, quotation_id, invoice_number, subtotal, discount_amount, tax_percent, tax_amount,
-                             total_amount, notes, created_by_user_id, due_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))`,
+                             total_amount, notes, warranty_months, created_by_user_id, due_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))`,
       [
         row.id,
         draft.quotation_id,
@@ -924,6 +927,7 @@ router.post('/:id/invoice', requireRole('garage_owner'), async (req, res) => {
         value.taxAmount,
         value.total,
         value.notes,
+        value.warrantyMonths,
         req.auth.userId,
         value.dueDays,
       ],

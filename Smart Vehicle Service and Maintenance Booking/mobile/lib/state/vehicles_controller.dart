@@ -69,6 +69,22 @@ class VehiclesController extends ChangeNotifier {
     return vehicle;
   }
 
+  /// Puts a vehicle the API sent back (new mileage, reminder summary) into the list.
+  void replace(Vehicle vehicle) {
+    _vehicles = [for (final v in _vehicles) v.id == vehicle.id ? vehicle : v];
+    notifyListeners();
+  }
+
+  /// Reloads quietly (no spinner), e.g. after reminders changed.
+  Future<void> refresh() async {
+    try {
+      _vehicles = await _api.list();
+      notifyListeners();
+    } on ApiException {
+      // Keep what is shown; the next full load will try again.
+    }
+  }
+
   /// Throws [ApiException] on failure.
   Future<void> remove(int id) async {
     await _api.delete(id);

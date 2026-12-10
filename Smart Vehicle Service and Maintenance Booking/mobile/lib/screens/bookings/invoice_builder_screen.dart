@@ -29,6 +29,7 @@ class _InvoiceBuilderScreenState extends State<InvoiceBuilderScreen> {
   late final TextEditingController _tax;
   final _discount = TextEditingController();
   final _dueDays = TextEditingController(text: '0');
+  final _warranty = TextEditingController(text: '0');
   final _notes = TextEditingController();
   Map<String, String> _serverErrors = const {};
   bool _sending = false;
@@ -52,7 +53,7 @@ class _InvoiceBuilderScreenState extends State<InvoiceBuilderScreen> {
     for (final l in _lines) {
       l.dispose();
     }
-    for (final c in [_tax, _discount, _dueDays, _notes]) {
+    for (final c in [_tax, _discount, _dueDays, _warranty, _notes]) {
       c.dispose();
     }
     super.dispose();
@@ -63,6 +64,7 @@ class _InvoiceBuilderScreenState extends State<InvoiceBuilderScreen> {
     taxPercent: double.tryParse(_tax.text.trim()) ?? 0,
     discount: double.tryParse(_discount.text.trim()) ?? 0,
     dueDays: int.tryParse(_dueDays.text.trim()) ?? 0,
+    warrantyMonths: int.tryParse(_warranty.text.trim()) ?? 0,
     notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
   );
 
@@ -200,6 +202,22 @@ class _InvoiceBuilderScreenState extends State<InvoiceBuilderScreen> {
             ),
             const SizedBox(height: 12),
             TextFormField(
+              key: const Key('invoice-warranty'),
+              controller: _warranty,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: 'Warranty (months)',
+                helperText: 'Shown in the service history. 0 for none.',
+                errorText: _serverErrors['warranty_months'],
+              ),
+              validator: (v) {
+                final n = int.tryParse((v ?? '').trim());
+                return n == null || n > 60 ? 'Enter 0 – 60 months.' : null;
+              },
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
               key: const Key('invoice-notes'),
               controller: _notes,
               maxLines: 2,
@@ -207,7 +225,7 @@ class _InvoiceBuilderScreenState extends State<InvoiceBuilderScreen> {
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
                 labelText: 'Note on the invoice (optional)',
-                hintText: 'e.g. Warranty: 6 months on parts',
+                hintText: 'e.g. Keep the old pads for inspection',
                 alignLabelWithHint: true,
                 errorText: _serverErrors['notes'],
               ),

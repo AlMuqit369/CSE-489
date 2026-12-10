@@ -54,17 +54,24 @@ void main() {
       expect(find.text('More than the subtotal'), findsOneWidget);
 
       await tester.enterText(find.byKey(const Key('invoice-discount')), '500');
-      await tester.enterText(find.byKey(const Key('invoice-notes')), 'Warranty: 6 months on parts');
+      await tester.enterText(find.byKey(const Key('invoice-warranty')), '61');
+      await tester.enterText(find.byKey(const Key('invoice-notes')), 'Keep the old pads');
+      await tester.pumpAndSettle();
+      await tapDown(tester, find.byKey(const Key('invoice-issue')));
+      expect(find.text('Enter 0 – 60 months.'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('invoice-warranty')), '6');
       await tester.pumpAndSettle();
       expect(find.text('Issue ৳4,725 invoice'), findsOneWidget); // (5,000 - 500) + 5%
       await tapDown(tester, find.byKey(const Key('invoice-issue')));
 
       expect(bookings.lastInvoiceInput!.discount, 500);
+      expect(bookings.lastInvoiceInput!.warrantyMonths, 6);
       expect(find.text('INV-2026-00001'), findsOneWidget);
       expect(find.text('TOTAL DUE'), findsOneWidget);
       expect(find.byKey(const Key('invoice-due')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const Key('invoice-due'))).data, '৳4,725');
-      expect(find.text('“Warranty: 6 months on parts”'), findsOneWidget);
+      expect(find.text('“Keep the old pads”'), findsOneWidget);
+      expect(find.text('6-month warranty'), findsOneWidget);
       expect(find.text('Waiting for ৳4,725 from the customer'), findsOneWidget);
       expect(find.byKey(const Key('invoice-create')), findsNothing);
     });

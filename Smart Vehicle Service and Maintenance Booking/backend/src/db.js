@@ -29,6 +29,8 @@ async function initDatabase() {
     waitForConnections: true,
     connectionLimit: 10,
   });
+  // Bookings delivered before service history existed get their entry once.
+  await require('./maintenanceData').backfillHistory(pool);
   return pool;
 }
 
@@ -37,6 +39,7 @@ async function initDatabase() {
 const ADDED_COLUMNS = [
   ['garages', 'status_note', 'VARCHAR(500) NULL AFTER status'],
   ['garages', 'review_count', 'INT NOT NULL DEFAULT 0 AFTER average_rating'],
+  ['invoices', 'warranty_months', 'TINYINT NULL AFTER notes'],
 ];
 
 async function addMissingColumns(conn, database) {

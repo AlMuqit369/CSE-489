@@ -370,7 +370,11 @@ function validateInvoice(body) {
   const discount = body.discount_amount === undefined || body.discount_amount === '' || body.discount_amount === null ? 0 : Number(body.discount_amount);
   const dueDays = body.due_days === undefined || body.due_days === '' || body.due_days === null ? 0 : Number(body.due_days);
   const notes = text(body.notes);
+  const warranty = body.warranty_months === undefined || body.warranty_months === '' || body.warranty_months === null
+    ? 0
+    : Number(body.warranty_months);
 
+  if (!Number.isInteger(warranty) || warranty < 0 || warranty > 60) errors.warranty_months = 'Warranty is 0 - 60 months.';
   if (!Number.isFinite(discount) || discount < 0) errors.discount_amount = 'Discount must be 0 or more.';
   else if (discount > subtotal) errors.discount_amount = 'The discount cannot be more than the subtotal.';
   if (!Number.isInteger(dueDays) || dueDays < 0 || dueDays > 30) errors.due_days = 'Due within 0 - 30 days.';
@@ -389,6 +393,7 @@ function validateInvoice(body) {
       total: round2(discounted + taxAmount),
       dueDays,
       notes: notes || null,
+      warrantyMonths: Number.isInteger(warranty) && warranty > 0 ? warranty : null,
     },
   };
 }
@@ -430,7 +435,125 @@ function validateReviewReply(body) {
   return { errors, value: { reply } };
 }
 
+// --- Service history & maintenance reminders ---------------------------------
+
+const MAX_KM = 2000000;
+
+/** "YYYY-MM-DD" -> that day at local midnight, or null if not a real date. */
+function parseDay(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]) ? d : null;
+}
+
+function today() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+const blank = (v) => v === undefined || v === null || v === '';
+
+/**
+ * A service the customer logs themselves (done outside the app): what, when,
+ * where, the odometer, the cost, a warranty end date and notes.
+ */
+function validateHistoryEntry(body) {
+  const errors = {};
+  const title = text(body.title).replace(/\s+/g, ' ');
+  const notes = text(body.notes);
+  const garageName = text(body.garage_name).replace(/\s+/g, ' ');
+  const day = parseDay(body.service_date);
+  const warranty = blank(body.warranty_until) ? null : parseDay(body.warranty_until);
+  const odometer = blank(body.odometer_km) ? null : Number(body.odometer_km);
+  const cost = blank(body.cost) ? null : Number(body.cost);
+
+  if (title.length < 2) errors.title = 'Say what was done, e.g. Oil change.';
+  else if (title.length > 150) errors.title = 'Keep it under 150 characters.';
+  if (!day) errors.service_date = 'Choose the date of the service.';
+  else if (day > today()) errors.service_date = 'The service date cannot be in the future.';
+  else if (day.getFullYear() < 1950) errors.service_date = 'Choose a date after 1950.';
+  if (odometer !== null && (!Number.isInteger(odometer) || odometer < 0 || odometer > MAX_KM)) {
+    errors.odometer_km = 'Enter the odometer in km (0 - 2,000,000).';
+  }
+  if (cost !== null && (!Number.isFinite(cost) || cost < 0 || cost > 10000000)) errors.cost = 'Enter the cost in BDT.';
+  if (garageName.length > 150) errors.garage_name = 'Keep the garage name under 150 characters.';
+  if (!blank(body.warranty_until) && !warranty) errors.warranty_until = 'Choose a valid date.';
+  else if (warranty && day && warranty < day) errors.warranty_until = 'The warranty ends after the service date.';
+  if (notes.length > 1000) errors.notes = 'Keep the notes under 1000 characters.';
+
+  return {
+    errors,
+    value: {
+      title,
+      notes: notes || null,
+      garageName: garageName || null,
+      serviceDate: body.service_date,
+      odometerKm: odometer,
+      cost: cost === null ? null : round2(cost),
+      warrantyUntil: warranty ? body.warranty_until : null,
+    },
+  };
+}
+
+/**
+ * A maintenance reminder: due on a date, at a mileage, or both (whichever
+ * comes first). [mileageKm] is the vehicle's current reading, if known.
+ * Repeating reminders schedule the next one when marked done.
+ */
+function validateReminder(body, mileageKm) {
+  const errors = {};
+  const title = text(body.title).replace(/\s+/g, ' ');
+  const notes = text(body.notes);
+  const day = blank(body.due_date) ? null : parseDay(body.due_date);
+  const dueKm = blank(body.due_odometer_km) ? null : Number(body.due_odometer_km);
+  const repeatMonths = blank(body.repeat_months) ? null : Number(body.repeat_months);
+  const repeatKm = blank(body.repeat_km) ? null : Number(body.repeat_km);
+  const latest = today();
+  latest.setFullYear(latest.getFullYear() + 10);
+
+  if (title.length < 2) errors.title = 'Say what is due, e.g. Oil change.';
+  else if (title.length > 120) errors.title = 'Keep it under 120 characters.';
+  if (!blank(body.due_date) && !day) errors.due_date = 'Choose a valid date.';
+  else if (day && day < today()) errors.due_date = 'Choose today or a later date.';
+  else if (day && day > latest) errors.due_date = 'Choose a date within 10 years.';
+  if (dueKm !== null && (!Number.isInteger(dueKm) || dueKm < 0 || dueKm > MAX_KM)) {
+    errors.due_odometer_km = 'Enter the mileage in km (0 - 2,000,000).';
+  } else if (dueKm !== null && mileageKm != null && dueKm <= mileageKm) {
+    errors.due_odometer_km = `The vehicle is already at ${mileageKm.toLocaleString('en-US')} km.`;
+  }
+  if (blank(body.due_date) && dueKm === null && !errors.due_odometer_km) {
+    errors.due_date = 'Set a date, a mileage, or both.';
+  }
+  if (repeatMonths !== null && (!Number.isInteger(repeatMonths) || repeatMonths < 1 || repeatMonths > 60)) {
+    errors.repeat_months = 'Repeat every 1 - 60 months.';
+  } else if (repeatMonths !== null && !day && !errors.due_date) {
+    errors.repeat_months = 'Set a due date to repeat by months.';
+  }
+  if (repeatKm !== null && (!Number.isInteger(repeatKm) || repeatKm < 100 || repeatKm > 100000)) {
+    errors.repeat_km = 'Repeat every 100 - 100,000 km.';
+  } else if (repeatKm !== null && dueKm === null && !errors.due_odometer_km) {
+    errors.repeat_km = 'Set a due mileage to repeat by km.';
+  }
+  if (notes.length > 500) errors.notes = 'Keep the notes under 500 characters.';
+
+  return {
+    errors,
+    value: {
+      title,
+      notes: notes || null,
+      dueDate: day ? body.due_date : null,
+      dueOdometerKm: dueKm,
+      repeatMonths,
+      repeatKm,
+    },
+  };
+}
+
 module.exports = {
+  validateHistoryEntry,
+  validateReminder,
   validateReview,
   validateReviewReply,
   validateInvoice,

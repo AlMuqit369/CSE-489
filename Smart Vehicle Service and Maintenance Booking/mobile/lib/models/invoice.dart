@@ -115,6 +115,7 @@ class Invoice {
     this.taxPercent = 0,
     this.taxAmount = 0,
     this.notes,
+    this.warrantyMonths,
     this.issuedAt,
     this.dueAt,
     this.paidAt,
@@ -132,6 +133,9 @@ class Invoice {
   final double total;
   final double amountPaid;
   final String? notes;
+
+  /// Warranty on the work, if the garage gives one.
+  final int? warrantyMonths;
   final DateTime? issuedAt;
   final DateTime? dueAt;
   final DateTime? paidAt;
@@ -153,6 +157,7 @@ class Invoice {
     total: _num(json['total_amount']),
     amountPaid: _num(json['amount_paid']),
     notes: json['notes'] as String?,
+    warrantyMonths: (json['warranty_months'] as num?)?.toInt(),
     issuedAt: _date(json['issued_at']),
     dueAt: _date(json['due_at']),
     paidAt: _date(json['paid_at']),
@@ -186,6 +191,7 @@ class InvoiceInput {
     this.taxPercent = 0,
     this.discount = 0,
     this.dueDays = 0,
+    this.warrantyMonths = 0,
     this.notes,
   });
 
@@ -193,6 +199,9 @@ class InvoiceInput {
   final double taxPercent;
   final double discount;
   final int dueDays;
+
+  /// 0 for no warranty.
+  final int warrantyMonths;
   final String? notes;
 
   double get subtotal => _round2(items.fold(0.0, (a, i) => a + i.lineTotal));
@@ -205,6 +214,7 @@ class InvoiceInput {
     'tax_percent': taxPercent,
     'discount_amount': discount,
     'due_days': dueDays,
+    'warranty_months': warrantyMonths,
     'notes': notes ?? '',
   };
 }

@@ -28,7 +28,7 @@ in the repository. They are recreated by `flutter run` and `npm install`.
 **Feature 2 – My Vehicles** (customer → *Vehicles* tab)
 - Add, edit and remove vehicles: registration number, make, model, year, type, mileage.
 - Registration numbers are unique and saved in capitals; each customer only sees their own vehicles.
-- The Home tab shows the first vehicle like the mockup's "MY VEHICLE" card.
+- The Home tab shows the first vehicle like the mockup's "MY VEHICLE" card, with its next reminder (Feature 10).
 
 **Feature 3 – Garage profile, services & Find a garage**
 - Garage owner (*My garage* tab): create/edit the garage profile (name, phones, email, address, area, opening hours) and pick services from the catalogue with a starting price, duration and show/hide switch.
@@ -127,7 +127,7 @@ Garage status rules: `pending → verified|rejected`, `verified → suspended`, 
 
 | Method | Endpoint | Who |
 |--------|----------|-----|
-| POST | `/api/bookings/:id/invoice` `{items, tax_percent, discount_amount, due_days, notes}` (no `items`: copies the approved quotation) | garage owner, once completed |
+| POST | `/api/bookings/:id/invoice` `{items, tax_percent, discount_amount, due_days, warranty_months, notes}` (no `items`: copies the approved quotation) | garage owner, once completed |
 | POST | `/api/bookings/:id/invoice/void` `{reason}` | garage owner, nothing paid yet |
 | POST | `/api/bookings/:id/payments` `{amount, method: cash\|card\|mobile_banking, transaction_reference, note}` | garage owner |
 | POST | `/api/bookings/:id/invoice/pay` `{method: card\|mobile_banking, simulate: success\|failure}` | that customer (sandbox) |
@@ -149,6 +149,26 @@ Bookings now include `invoice_status`, `invoice_total` and `invoice_balance`; th
 | GET | `/api/garages/:id/reviews?offset=0&limit=20&stars=5` | anyone signed in (the owner also gets each review's `booking_id`) |
 
 Garages now include `review_count`. Bookings include `review_rating`; the details add `review`, `can_review`, `can_edit_review` and `can_reply_review`.
+
+**Feature 10 – Service history & maintenance reminders** (customer → *Vehicles* → tap a vehicle)
+- Each vehicle has a page with its **mileage** (with **Update**; it can only go up), its **reminders** and its **service history**.
+- **Service history**: when a booking is **delivered**, the API adds it automatically: the service, garage, date, odometer from the inspection report, the paid total, the invoice lines and the **warranty** the garage set on the invoice (0–60 months). Bookings delivered before this feature are added on the next API start-up. Booked entries can't be changed; the customer can also **log services done elsewhere** (what, when, where, odometer, cost, warranty end, notes) and edit or delete those. *View all* shows the whole history with the total spent and how many are under warranty.
+- **Reminders**: due on a **date**, at a **mileage**, or both (whichever comes first), with quick picks (Oil change, Tyre rotation, Registration renewal …) and "in 1/3/6 months, 1 year". They can **repeat** every N months and/or N km. The API marks each one **Overdue**, **Soon** (within 14 days or 500 km) or **Planned** and lists the most urgent first.
+- **Mark done** asks for the odometer reading, raises the vehicle's mileage, can add the job to the service history, and for repeating reminders sets the next one from that day and reading.
+- The *Vehicles* list shows "2 due" and the next reminder; the Home "MY VEHICLE" card shows the next reminder too. After delivery the booking offers **Set a reminder** for the next service (prefilled, 6 months ahead). There are no push notifications yet: due reminders show inside the app.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| PATCH | `/api/vehicles/:id/mileage` `{mileage_km}` | the owner (can't go down) |
+| GET | `/api/vehicles/:id/history` | the owner, newest first |
+| POST | `/api/vehicles/:id/history` `{title, service_date, odometer_km, garage_name, cost, warranty_until, notes}` | the owner |
+| PUT / DELETE | `/api/vehicles/:id/history/:entryId` | the owner, entries they logged only |
+| GET | `/api/vehicles/:id/reminders` → `{vehicle, reminders, completed}` | the owner |
+| POST | `/api/vehicles/:id/reminders` `{title, due_date, due_odometer_km, repeat_months, repeat_km, notes}` | the owner |
+| PUT / DELETE | `/api/vehicles/:id/reminders/:reminderId` | the owner (PUT: active ones only) |
+| POST | `/api/vehicles/:id/reminders/:reminderId/complete` `{odometer_km, add_to_history}` | the owner |
+
+Vehicles now include `last_service_date`, `next_reminder` and `due_reminders`. Invoices take and return `warranty_months`.
 
 ## 1. Start MySQL (XAMPP)
 

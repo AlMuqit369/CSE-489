@@ -292,6 +292,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   total_amount       DECIMAL(10,2) NOT NULL,
   amount_paid        DECIMAL(10,2) NOT NULL DEFAULT 0,
   notes              VARCHAR(1000) NULL,
+  warranty_months    TINYINT       NULL, -- the garage's warranty on this work, copied to the service history
   void_reason        VARCHAR(500)  NULL,
   created_by_user_id INT           NULL,
   issued_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -366,6 +367,56 @@ CREATE TABLE IF NOT EXISTS reviews (
   CONSTRAINT fk_reviews_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE CASCADE,
   CONSTRAINT fk_reviews_garage FOREIGN KEY (garage_id) REFERENCES garages (id) ON DELETE CASCADE,
   CONSTRAINT fk_reviews_customer FOREIGN KEY (customer_user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Feature: Service history & maintenance reminders --------------------------
+-- A vehicle's maintenance record. Delivering a booking adds an entry
+-- automatically (source 'booking'); the customer can also log services done
+-- elsewhere (source 'manual'), and only those can be edited or removed.
+
+CREATE TABLE IF NOT EXISTS service_history (
+  id               INT           NOT NULL AUTO_INCREMENT,
+  vehicle_id       INT           NOT NULL,
+  booking_id       INT           NULL,
+  garage_id        INT           NULL,
+  garage_name      VARCHAR(150)  NULL, -- kept even if the garage is removed; free text for manual entries
+  title            VARCHAR(150)  NOT NULL,
+  notes            VARCHAR(1000) NULL,
+  service_date     DATE          NOT NULL,
+  odometer_km      INT           NULL,
+  cost             DECIMAL(10,2) NULL,
+  warranty_until   DATE          NULL,
+  source           ENUM('booking', 'manual') NOT NULL DEFAULT 'manual',
+  created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_history_booking (booking_id),
+  KEY idx_history_vehicle (vehicle_id, service_date),
+  CONSTRAINT fk_service_history_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles (id) ON DELETE CASCADE,
+  CONSTRAINT fk_service_history_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE SET NULL,
+  CONSTRAINT fk_service_history_garage FOREIGN KEY (garage_id) REFERENCES garages (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Something to do by a date and/or at a mileage (the customer enters the
+-- mileage). Repeating reminders schedule the next one when marked done.
+CREATE TABLE IF NOT EXISTS maintenance_reminders (
+  id               INT           NOT NULL AUTO_INCREMENT,
+  vehicle_id       INT           NOT NULL,
+  title            VARCHAR(120)  NOT NULL,
+  notes            VARCHAR(500)  NULL,
+  due_date         DATE          NULL,
+  due_odometer_km  INT           NULL,
+  repeat_months    TINYINT       NULL,
+  repeat_km        INT           NULL,
+  status           ENUM('active', 'completed') NOT NULL DEFAULT 'active',
+  completed_at     DATETIME      NULL,
+  completed_odometer_km INT      NULL,
+  created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_reminders_vehicle (vehicle_id, status, due_date),
+  CONSTRAINT chk_reminders_due CHECK (due_date IS NOT NULL OR due_odometer_km IS NOT NULL),
+  CONSTRAINT fk_reminders_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Feature: Admin panel ------------------------------------------------------

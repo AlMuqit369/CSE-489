@@ -6,6 +6,8 @@ import '../../services/api_client.dart';
 import '../../state/vehicles_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import 'maintenance_widgets.dart';
+import 'vehicle_details_screen.dart';
 import 'vehicle_form_screen.dart';
 
 /// "My vehicles" tab: list, add, edit and delete the customer's vehicles.
@@ -80,6 +82,7 @@ class VehiclesScreen extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, i) => _VehicleCard(
           vehicle: vehicles[i],
+          onOpen: () => VehicleDetailsScreen.open(context, vehicles[i].id),
           onEdit: () => openForm(context, vehicle: vehicles[i]),
           onDelete: () => _confirmDelete(context, vehicles[i]),
         ),
@@ -105,16 +108,19 @@ class VehiclesScreen extends StatelessWidget {
 }
 
 class _VehicleCard extends StatelessWidget {
-  const _VehicleCard({required this.vehicle, required this.onEdit, required this.onDelete});
+  const _VehicleCard({required this.vehicle, required this.onOpen, required this.onEdit, required this.onDelete});
 
   final Vehicle vehicle;
+  final VoidCallback onOpen;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
+    final next = vehicle.nextReminder;
     return AppCard(
-      onTap: onEdit,
+      key: Key('vehicle-card-${vehicle.id}'),
+      onTap: onOpen,
       child: Row(
         children: [
           Container(
@@ -146,15 +152,36 @@ class _VehicleCard extends StatelessWidget {
                         color: AppColors.primary,
                         icon: Icons.speed,
                       ),
+                    if (vehicle.dueReminders > 0)
+                      StatusPill(
+                        key: Key('vehicle-due-${vehicle.id}'),
+                        label: vehicle.dueReminders == 1 ? '1 due' : '${vehicle.dueReminders} due',
+                        color: AppColors.error,
+                        icon: Icons.notifications_active_outlined,
+                      ),
                   ],
                 ),
+                if (next != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Next: ${next.title} · ${reminderDueText(next)}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: next.urgency?.color ?? AppColors.muted),
+                  ),
+                ],
               ],
             ),
           ),
           PopupMenuButton<String>(
             tooltip: 'Vehicle options',
-            onSelected: (v) => v == 'edit' ? onEdit() : onDelete(),
+            onSelected: (v) => switch (v) {
+              'open' => onOpen(),
+              'edit' => onEdit(),
+              _ => onDelete(),
+            },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'open', child: Text('History & reminders')),
               PopupMenuItem(value: 'edit', child: Text('Edit')),
               PopupMenuItem(value: 'delete', child: Text('Remove')),
             ],

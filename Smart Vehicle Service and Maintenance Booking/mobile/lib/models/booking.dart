@@ -90,6 +90,7 @@ class Booking {
     required this.vehicleRegistration,
     required this.vehicleType,
     required this.customerName,
+    this.vehicleId = 0,
     this.garageArea,
     this.garageAddress,
     this.garagePhone,
@@ -142,6 +143,7 @@ class Booking {
   final String vehicleName;
   final String vehicleRegistration;
   final VehicleType vehicleType;
+  final int vehicleId;
   final String customerName;
   final String? customerPhone;
   final String? issueDescription;
@@ -242,6 +244,7 @@ class Booking {
       vehicleName: '${vehicle['make']} ${vehicle['model']}',
       vehicleRegistration: vehicle['registration_number'] as String? ?? '',
       vehicleType: VehicleType.fromApi(vehicle['vehicle_type'] as String?),
+      vehicleId: (vehicle['id'] as num?)?.toInt() ?? 0,
       customerName: customer['full_name'] as String? ?? '',
       customerPhone: customer['phone'] as String?,
       nextStatuses: (json['next_statuses'] as List? ?? const [])

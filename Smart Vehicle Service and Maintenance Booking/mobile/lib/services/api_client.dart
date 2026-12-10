@@ -57,6 +57,13 @@ class ApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body, {String? token}) {
+    return _send(
+      () => _http.patch(_uri(path), headers: _headers(token), body: jsonEncode(body)),
+      token,
+    );
+  }
+
   Future<Map<String, dynamic>> delete(String path, {String? token}) {
     return _send(() => _http.delete(_uri(path), headers: _headers(token)), token);
   }

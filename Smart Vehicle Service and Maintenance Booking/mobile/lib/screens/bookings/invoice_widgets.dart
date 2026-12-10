@@ -99,6 +99,21 @@ class InvoiceCard extends StatelessWidget {
                   ].join(' · '),
                   style: const TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
+                if ((inv.warrantyMonths ?? 0) > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.verified_user_outlined, size: 16, color: AppColors.primary),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${inv.warrantyMonths}-month warranty',
+                          key: const Key('invoice-warranty-line'),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
                 if (inv.notes != null && inv.notes!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),

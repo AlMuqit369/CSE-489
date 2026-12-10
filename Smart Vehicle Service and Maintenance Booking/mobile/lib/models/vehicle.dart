@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'maintenance.dart';
+
 enum VehicleType {
   sedan('sedan', 'Sedan', Icons.directions_car_filled_outlined),
   suv('suv', 'SUV', Icons.airport_shuttle_outlined),
@@ -29,6 +31,9 @@ class Vehicle {
     required this.type,
     this.modelYear,
     this.mileageKm,
+    this.lastServiceDate,
+    this.nextReminder,
+    this.dueReminders = 0,
   });
 
   final int id;
@@ -38,6 +43,15 @@ class Vehicle {
   final VehicleType type;
   final int? modelYear;
   final int? mileageKm;
+
+  /// Date of the newest service history entry.
+  final DateTime? lastServiceDate;
+
+  /// The most urgent active reminder.
+  final Reminder? nextReminder;
+
+  /// How many reminders are overdue or due soon.
+  final int dueReminders;
 
   String get displayName => '$make $model';
 
@@ -52,6 +66,11 @@ class Vehicle {
         type: VehicleType.fromApi(json['vehicle_type'] as String?),
         modelYear: (json['model_year'] as num?)?.toInt(),
         mileageKm: (json['mileage_km'] as num?)?.toInt(),
+        lastServiceDate: parseDay(json['last_service_date']),
+        nextReminder: json['next_reminder'] == null
+            ? null
+            : Reminder.fromJson(json['next_reminder'] as Map<String, dynamic>),
+        dueReminders: (json['due_reminders'] as num?)?.toInt() ?? 0,
       );
 }
 

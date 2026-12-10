@@ -38,6 +38,7 @@ async function loadInvoice(conn, bookingId) {
     amount_paid: paid,
     balance: round2(total - paid),
     notes: inv.notes,
+    warranty_months: inv.warranty_months == null ? null : Number(inv.warranty_months),
     created_by: inv.created_by,
     issued_at: inv.issued_at,
     due_at: inv.due_at,

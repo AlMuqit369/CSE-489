@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/app_user.dart';
+import '../../models/maintenance.dart';
 import '../../models/vehicle.dart';
 import '../admin/admin_overview_section.dart';
 import '../../state/auth_controller.dart';
@@ -11,6 +12,8 @@ import '../../state/vehicles_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/auth_shell.dart';
 import '../../widgets/common.dart';
+import '../vehicles/maintenance_widgets.dart';
+import '../vehicles/vehicle_details_screen.dart';
 import '../vehicles/vehicles_screen.dart';
 
 /// Tabs the home screen can jump to.
@@ -265,7 +268,7 @@ class _VehicleSnapshot extends StatelessWidget {
               ],
             )
           : InkWell(
-              onTap: onOpenVehicles,
+              onTap: () => VehicleDetailsScreen.open(context, vehicle.id),
               child: Row(
                 children: [
                   Expanded(
@@ -289,10 +292,34 @@ class _VehicleSnapshot extends StatelessWidget {
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
                           ),
                         ],
+                        if (vehicle.nextReminder case final next?) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            key: const Key('home-next-reminder'),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                next.urgency?.icon ?? Icons.notifications_none,
+                                size: 16,
+                                color: next.urgency == ReminderUrgency.planned ? Colors.white70 : AppColors.accent,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  '${next.title} · ${reminderDueText(next)}',
+                                  style: const TextStyle(color: Colors.white),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         if (controller.vehicles.length > 1)
-                          Text(
-                            '+${controller.vehicles.length - 1} more',
-                            style: const TextStyle(color: Colors.white70),
+                          GestureDetector(
+                            onTap: onOpenVehicles,
+                            child: Text(
+                              '+${controller.vehicles.length - 1} more',
+                              style: const TextStyle(color: Colors.white70, decoration: TextDecoration.underline),
+                            ),
                           ),
                       ],
                     ),

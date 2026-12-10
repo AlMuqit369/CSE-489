@@ -97,7 +97,8 @@ void main() {
       expect(find.text('2019 · SUV'), findsOneWidget);
 
       // Edit mileage.
-      await tap(tester, find.text('Toyota Corolla').last);
+      await tap(tester, find.byTooltip('Vehicle options'));
+      await tap(tester, find.text('Edit'));
       expect(find.text('Edit vehicle'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('vehicle-mileage')), '45000');
       await tap(tester, find.byKey(const Key('vehicle-save')));
