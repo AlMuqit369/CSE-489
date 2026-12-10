@@ -105,7 +105,7 @@ Garage status rules: `pending → verified|rejected`, `verified → suspended`, 
 - On a booking (confirmed up to in progress) the owner taps **Assign mechanic**, picks one and can leave a note. **Change mechanic** moves the job; the old mechanic loses access. The booking list shows who is on each job.
 - Mechanic: signs in to **Home** and **Jobs** (*New / Working / Done*). A new job is **accepted**, or **declined** with a reason (the owner then picks someone else). After accepting they can start and write the inspection, start the repair once the customer approves the price, **post progress updates** (a note and a 0–100 % slider) and **mark the work completed**. Prices stay with the owner. Mechanics see the customer's name but not their phone number.
 - Customer: sees **Your mechanic** (name only) and the **Repair progress** bar with every update; the booking card shows "60% done".
-- After the work is completed the owner marks the car **Ready for pickup**, then **Delivered**. Jobs without a mechanic still work as before.
+- After the work is completed the owner marks the car **Ready for pickup**, then **Delivered** once the invoice is paid (Feature 8). Jobs without a mechanic still work as before.
 
 | Method | Endpoint | Who |
 |--------|----------|-----|
@@ -116,6 +116,23 @@ Garage status rules: `pending → verified|rejected`, `verified → suspended`, 
 | POST | `/api/bookings/:id/updates` `{message, progress_percent}` | garage owner or the working mechanic |
 
 `GET /api/bookings` returns a mechanic's jobs; bookings now include `mechanic {id, full_name, assignment_status}` and `progress_percent`, and the details add `repair_updates`, `can_assign_mechanic`, `can_respond_assignment` and `can_post_update`. New status steps: mechanic `confirmed → inspection`, `approved → in_progress`, `in_progress → completed`; owner `completed → ready_for_pickup|delivered`, `ready_for_pickup → delivered`.
+
+**Feature 8 – Invoices & payments**
+- Garage owner: once the work is **completed**, tap **Create invoice**. It starts from the quotation the customer approved (or the booked service at its listed price), and you can add or change lines, give a **discount** (taken off before VAT), set VAT %, the due date and a note. The API works out the totals and numbers the invoice `INV-2026-00001`.
+- **Record payment** for money received at the garage: cash, card or mobile banking (bKash/Nagad needs the transaction ID; an ID can't be used twice). Part-payments are allowed; the invoice shows *Part paid* and the balance.
+- An unpaid invoice can be **voided** with a reason and a corrected one issued. Once money has been paid it can't be voided.
+- Customer: sees the invoice (total due, lines, VAT) and picks **Mobile banking**, **Card** or **Cash at garage**, as in the design. Online payment goes through a **sandbox gateway**: test mode only, no card or account details are asked for and no money moves. The sandbox can also *simulate a decline*; the failed attempt is kept and nothing is charged.
+- When the balance reaches 0 the invoice becomes a **Receipt** with every payment and its reference. **Delivered** only appears once the invoice is paid.
+- The booking list and Home show "৳5,250 due" or "Paid". Every invoice and payment appears in the timeline. Mechanics don't see billing.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| POST | `/api/bookings/:id/invoice` `{items, tax_percent, discount_amount, due_days, notes}` (no `items`: copies the approved quotation) | garage owner, once completed |
+| POST | `/api/bookings/:id/invoice/void` `{reason}` | garage owner, nothing paid yet |
+| POST | `/api/bookings/:id/payments` `{amount, method: cash\|card\|mobile_banking, transaction_reference, note}` | garage owner |
+| POST | `/api/bookings/:id/invoice/pay` `{method: card\|mobile_banking, simulate: success\|failure}` | that customer (sandbox) |
+
+Bookings now include `invoice_status`, `invoice_total` and `invoice_balance`; the details add `invoice` (lines and payments), `invoice_draft`, `can_create_invoice`, `can_void_invoice`, `can_record_payment` and `can_pay_online`.
 
 ## 1. Start MySQL (XAMPP)
 

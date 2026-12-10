@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/app_user.dart';
 import '../models/booking.dart';
+import '../models/invoice.dart';
 import '../models/mechanic.dart';
 import '../models/quotation.dart';
 import '../services/api_client.dart';
@@ -156,6 +157,24 @@ class BookingsController extends ChangeNotifier {
     final booking = await _api.postRepairUpdate(id, message, progressPercent: progressPercent);
     _upsert(booking);
     return booking;
+  }
+
+  /// Throws [ApiException].
+  Future<Booking> issueInvoice(int id, InvoiceInput input) async => _keep(await _api.issueInvoice(id, input));
+
+  /// Throws [ApiException].
+  Future<Booking> voidInvoice(int id, String reason) async => _keep(await _api.voidInvoice(id, reason));
+
+  /// Throws [ApiException].
+  Future<Booking> recordPayment(int id, PaymentInput input) async => _keep(await _api.recordPayment(id, input));
+
+  /// Throws [ApiException].
+  Future<Booking> payOnline(int id, PaymentMethod method, {bool simulateFailure = false}) async =>
+      _keep(await _api.payOnline(id, method, simulateFailure: simulateFailure));
+
+  Booking _keep(Booking b) {
+    _upsert(b);
+    return b;
   }
 
   /// Loads full details (with history) and keeps the list in sync.

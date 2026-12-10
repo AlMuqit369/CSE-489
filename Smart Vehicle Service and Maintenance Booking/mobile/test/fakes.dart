@@ -2,6 +2,7 @@ import 'package:smart_vehicle_service/models/admin.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/booking.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
+import 'package:smart_vehicle_service/models/invoice.dart';
 import 'package:smart_vehicle_service/models/mechanic.dart';
 import 'package:smart_vehicle_service/models/quotation.dart';
 import 'package:smart_vehicle_service/services/admin_api.dart';
@@ -301,6 +302,7 @@ class FakeBookingApi implements BookingApi {
     BookingMechanic? mechanic,
     List<RepairUpdate> repairUpdates = const [],
     int? progressPercent,
+    Invoice? invoice,
   }) {
     final s = start ?? DateTime.now().add(const Duration(days: 2));
     final b = Booking(
@@ -326,10 +328,53 @@ class FakeBookingApi implements BookingApi {
         next: next,
         mechanic: mechanic,
         repairUpdates: repairUpdates,
-        progressPercent: progressPercent);
+        progressPercent: progressPercent,
+        invoice: invoice);
   }
 
   static const _keep = Object();
+
+  /// An invoice with totals worked out like the API does.
+  static Invoice invoiceFor(
+    InvoiceInput input, {
+    int id = 1,
+    double paid = 0,
+    List<Payment> payments = const [],
+  }) => Invoice(
+    id: id,
+    number: 'INV-2026-${id.toString().padLeft(5, '0')}',
+    status: paid <= 0
+        ? InvoiceStatus.issued
+        : paid >= input.total
+        ? InvoiceStatus.paid
+        : InvoiceStatus.partiallyPaid,
+    items: input.items,
+    subtotal: input.subtotal,
+    discount: input.appliedDiscount,
+    taxPercent: input.taxPercent,
+    taxAmount: input.taxAmount,
+    total: input.total,
+    amountPaid: paid,
+    notes: input.notes,
+    issuedAt: DateTime(2026, 12, 3, 15),
+    dueAt: DateTime(2026, 12, 3 + input.dueDays, 15),
+    paidAt: paid >= input.total ? DateTime(2026, 12, 3, 16) : null,
+    payments: payments,
+  );
+
+  /// The brake job from the design: pads ৳4,200 + labour ৳800 + 5% VAT = ৳5,250.
+  static const brakeJob = InvoiceInput(
+    items: [
+      QuotationItem(type: QuoteItemType.part, description: 'Front brake pads', quantity: 1, unitPrice: 4200),
+      QuotationItem(type: QuoteItemType.labor, description: 'Service charge', quantity: 1, unitPrice: 800),
+    ],
+    taxPercent: 5,
+  );
+
+  static const _invoicable = [BookingStatus.completed, BookingStatus.readyForPickup];
+
+  /// Last invoice the garage issued, as the app built it.
+  InvoiceInput? lastInvoiceInput;
 
   Booking _with(
     Booking b,
@@ -339,13 +384,15 @@ class FakeBookingApi implements BookingApi {
     List<Quotation>? quotations,
     Object? mechanic = _keep,
     List<RepairUpdate>? repairUpdates,
+    Object? invoice = _keep,
   }) {
     final updates = repairUpdates ?? b.repairUpdates;
     final withPercent = updates.where((u) => u.progressPercent != null);
     return _rebuild(b, role, status, history, inspection ?? b.inspection, quotations ?? b.quotations,
         mechanic: identical(mechanic, _keep) ? b.mechanic : mechanic as BookingMechanic?,
         repairUpdates: updates,
-        progressPercent: withPercent.isEmpty ? null : withPercent.first.progressPercent);
+        progressPercent: withPercent.isEmpty ? null : withPercent.first.progressPercent,
+        invoice: identical(invoice, _keep) ? b.invoice : invoice as Invoice?);
   }
 
   /// Copies [b] with a new status, history, report and quotations, and works
@@ -361,8 +408,13 @@ class FakeBookingApi implements BookingApi {
     BookingMechanic? mechanic,
     List<RepairUpdate> repairUpdates = const [],
     int? progressPercent,
+    Invoice? invoice,
   }) {
     final owner = role == 'garage_owner';
+    final customer = role == 'customer';
+    final open = invoice != null && invoice.status.isOpen;
+    final approved = quotations.where((q) => q.status == QuotationStatus.approved);
+    final canCreateInvoice = owner && invoice == null && _invoicable.contains(status);
     final working = role == 'mechanic' && mechanic?.status == AssignmentStatus.accepted;
     final mechanicRole = role == 'mechanic';
     final latest = quotations.isEmpty ? null : quotations.first;
@@ -384,7 +436,10 @@ class FakeBookingApi implements BookingApi {
       customerName: b.customerName,
       customerPhone: mechanicRole ? null : b.customerPhone, // the API hides it from mechanics
       issueDescription: b.issueDescription,
-      nextStatuses: next ?? (mechanicRole && !working ? const [] : _transitions[role]![status] ?? const []),
+      nextStatuses: next ??
+          (mechanicRole && !working ? const <BookingStatus>[] : _transitions[role]![status] ?? const <BookingStatus>[])
+              .where((s) => s != BookingStatus.delivered || invoice?.status == InvoiceStatus.paid)
+              .toList(),
       history: history,
       inspection: inspection,
       quotations: quotations,
@@ -401,6 +456,21 @@ class FakeBookingApi implements BookingApi {
       canAssignMechanic: owner && _assignable.contains(status),
       canRespondAssignment: mechanicRole && mechanic?.status == AssignmentStatus.assigned && _assignable.contains(status),
       canPostUpdate: (owner || working) && _updatable.contains(status),
+      invoice: mechanicRole ? null : invoice,
+      invoiceStatus: mechanicRole ? null : invoice?.status,
+      invoiceTotal: mechanicRole ? null : invoice?.total,
+      invoiceBalance: mechanicRole ? null : invoice?.balance,
+      invoiceDraft: !canCreateInvoice
+          ? null
+          : approved.isEmpty
+          ? InvoiceDraft(items: [
+              QuotationItem(type: QuoteItemType.labor, description: b.serviceName, quantity: 1, unitPrice: b.startingPrice),
+            ])
+          : InvoiceDraft(items: approved.first.items, taxPercent: approved.first.taxPercent, fromQuotation: true),
+      canCreateInvoice: canCreateInvoice,
+      canVoidInvoice: owner && open && invoice.amountPaid == 0,
+      canRecordPayment: owner && open,
+      canPayOnline: customer && open,
     );
   }
 
@@ -453,7 +523,8 @@ class FakeBookingApi implements BookingApi {
     final i = bookings.indexWhere((b) => b.id == id);
     final b = bookings[i];
     if (!(_transitions[role]![b.status] ?? const []).contains(status) ||
-        role == 'mechanic' && b.mechanic?.status != AssignmentStatus.accepted) {
+        role == 'mechanic' && b.mechanic?.status != AssignmentStatus.accepted ||
+        status == BookingStatus.delivered && b.invoice?.status != InvoiceStatus.paid) {
       throw const ApiException("This booking can't be changed right now.", statusCode: 409);
     }
     final m = b.mechanic;
@@ -670,6 +741,103 @@ class FakeBookingApi implements BookingApi {
     final updated = _with(b, b.status, b.history, repairUpdates: [update, ...b.repairUpdates]);
     bookings[i] = updated;
     return updated;
+  }
+
+  int _nextInvoiceId = 1;
+  int _nextPaymentId = 1;
+
+  Booking _replace(int bookingId, Booking Function(Booking b) change) {
+    final i = bookings.indexWhere((b) => b.id == bookingId);
+    return bookings[i] = change(bookings[i]);
+  }
+
+  @override
+  Future<Booking> issueInvoice(int bookingId, InvoiceInput input) async {
+    final b = bookings.firstWhere((x) => x.id == bookingId);
+    if (!b.canCreateInvoice) throw const ApiException('Mark the work completed before issuing the invoice.', statusCode: 409);
+    if (input.discount > input.subtotal) {
+      throw const ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'discount_amount': 'The discount cannot be more than the subtotal.'});
+    }
+    lastInvoiceInput = input;
+    final inv = invoiceFor(input, id: _nextInvoiceId++);
+    return _replace(bookingId, (b) => _with(b, b.status, [
+      ...b.history,
+      _entry(b.status, b.status, 'Invoice ${inv.number} issued: BDT ${inv.total.toStringAsFixed(0)}'),
+    ], invoice: inv));
+  }
+
+  @override
+  Future<Booking> voidInvoice(int bookingId, String reason) async {
+    final b = bookings.firstWhere((x) => x.id == bookingId);
+    if (!b.canVoidInvoice) throw const ApiException('An invoice with payments on it cannot be voided.', statusCode: 409);
+    return _replace(bookingId, (b) => _with(b, b.status, [
+      ...b.history,
+      _entry(b.status, b.status, 'Invoice ${b.invoice!.number} voided: $reason'),
+    ], invoice: null));
+  }
+
+  Invoice _pay(Invoice inv, Payment p) {
+    final paid = p.status == PaymentStatus.succeeded ? inv.amountPaid + p.amount : inv.amountPaid;
+    final full = paid >= inv.total;
+    return Invoice(
+      id: inv.id,
+      number: inv.number,
+      status: paid <= 0 ? InvoiceStatus.issued : full ? InvoiceStatus.paid : InvoiceStatus.partiallyPaid,
+      items: inv.items,
+      subtotal: inv.subtotal,
+      discount: inv.discount,
+      taxPercent: inv.taxPercent,
+      taxAmount: inv.taxAmount,
+      total: inv.total,
+      amountPaid: paid,
+      notes: inv.notes,
+      issuedAt: inv.issuedAt,
+      dueAt: inv.dueAt,
+      paidAt: full ? DateTime.now() : null,
+      payments: [p, ...inv.payments],
+    );
+  }
+
+  @override
+  Future<Booking> recordPayment(int bookingId, PaymentInput input) async {
+    final b = bookings.firstWhere((x) => x.id == bookingId);
+    if (!b.canRecordPayment) throw const ApiException('This invoice is already paid.', statusCode: 409);
+    if (input.amount > b.invoice!.balance) {
+      throw const ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'amount': 'That is more than is still owed.'});
+    }
+    final p = Payment(
+      id: _nextPaymentId++,
+      method: input.method,
+      status: PaymentStatus.succeeded,
+      amount: input.amount,
+      reference: input.reference,
+      note: input.note,
+      recordedBy: 'Alex Morgan',
+      createdAt: DateTime.now(),
+    );
+    return _replace(bookingId, (b) => _with(b, b.status, [
+      ...b.history,
+      _entry(b.status, b.status, 'BDT ${input.amount.toStringAsFixed(0)} paid in ${input.method.label.toLowerCase()}'),
+    ], invoice: _pay(b.invoice!, p)));
+  }
+
+  @override
+  Future<Booking> payOnline(int bookingId, PaymentMethod method, {bool simulateFailure = false}) async {
+    final b = bookings.firstWhere((x) => x.id == bookingId);
+    if (!b.canPayOnline) throw const ApiException('This invoice is already paid.', statusCode: 409);
+    final p = Payment(
+      id: _nextPaymentId++,
+      method: method,
+      status: simulateFailure ? PaymentStatus.failed : PaymentStatus.succeeded,
+      amount: b.invoice!.balance,
+      online: true,
+      reference: 'SBX-TEST${_nextPaymentId.toString().padLeft(2, '0')}',
+      note: simulateFailure ? 'Declined by the sandbox gateway' : null,
+      createdAt: DateTime.now(),
+    );
+    return _replace(bookingId, (b) => _with(b, b.status, b.history, invoice: _pay(b.invoice!, p)));
   }
 }
 

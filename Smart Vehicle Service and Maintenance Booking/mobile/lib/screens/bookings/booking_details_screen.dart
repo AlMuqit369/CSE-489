@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/app_user.dart';
 import '../../models/booking.dart';
+import '../../models/invoice.dart';
 import '../../models/mechanic.dart';
 import '../../models/quotation.dart';
 import '../../services/api_client.dart';
@@ -13,6 +14,8 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/reason_dialog.dart';
 import 'inspection_form_screen.dart';
+import 'invoice_builder_screen.dart';
+import 'invoice_widgets.dart';
 import 'quotation_builder_screen.dart';
 import 'quotation_widgets.dart';
 import 'repair_widgets.dart';
@@ -241,6 +244,41 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     );
   }
 
+  Future<void> _recordPayment(Booking b) async {
+    final input = await askPayment(context, balance: b.invoice!.balance);
+    if (input == null || !mounted) return;
+    await _run(
+      () => context.read<BookingsController>().recordPayment(b.id, input),
+      (u) => u.invoice?.status == InvoiceStatus.paid
+          ? 'Paid in full. You can now hand the vehicle back.'
+          : '${formatBdt(input.amount)} recorded. ${formatBdt(u.invoice?.balance ?? 0)} still owed.',
+    );
+  }
+
+  Future<void> _voidInvoice(Booking b) async {
+    final reason = await askForReason(
+      context,
+      title: 'Void ${b.invoice!.number}?',
+      message: 'The customer can no longer pay it. You can then issue a corrected invoice.',
+      confirmLabel: 'Void invoice',
+      reasonLabel: 'Reason',
+      reasonHint: 'e.g. Wrong part price',
+      requiredMessage: 'Say why the invoice is void.',
+    );
+    if (reason == null || !mounted) return;
+    await _run(() => context.read<BookingsController>().voidInvoice(b.id, reason), (_) => 'Invoice voided');
+  }
+
+  /// Customer: pays through the sandbox gateway.
+  Future<void> _payOnline(Booking b, PaymentMethod method, {required bool simulateFailure}) => _run(
+    () => context.read<BookingsController>().payOnline(b.id, method, simulateFailure: simulateFailure),
+    (u) {
+      final attempt = u.invoice?.payments.isEmpty ?? true ? null : u.invoice!.payments.first;
+      if (attempt?.status == PaymentStatus.failed) return 'Payment declined. No money was taken; please try again.';
+      return 'Payment received. Thank you!';
+    },
+  );
+
   /// Runs a booking change, shows the result or the error.
   Future<void> _run(Future<Booking> Function() action, String Function(Booking) done) async {
     setState(() => _busy = true);
@@ -307,6 +345,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   ..._inspectionSection(b, role),
                   ..._quotationSection(b, isStaff),
                   ..._progressSection(b),
+                  ..._invoiceSection(b, role),
                   if (b.nextStatuses.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     _actions(b),
@@ -434,6 +473,63 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
             icon: const Icon(Icons.add_comment_outlined),
             label: const Text('Post progress update'),
           ),
+        ),
+    ];
+  }
+
+  List<Widget> _invoiceSection(Booking b, UserRole? role) {
+    final inv = b.invoice;
+    if (inv == null && !b.canCreateInvoice) return const [];
+    return [
+      _sectionTitle(inv?.status == InvoiceStatus.paid ? 'Receipt' : 'Invoice & payment'),
+      if (inv != null)
+        InvoiceCard(invoice: inv)
+      else
+        const AppCard(
+          child: Text(
+            'The work is done. Check the final bill and send the invoice to the customer.',
+            style: TextStyle(color: AppColors.muted),
+          ),
+        ),
+      if (b.canCreateInvoice)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: FilledButton.icon(
+            key: const Key('invoice-create'),
+            onPressed: _busy ? null : () => _open(InvoiceBuilderScreen(booking: b)),
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: const Text('Create invoice'),
+          ),
+        ),
+      if (b.canRecordPayment)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: FilledButton.icon(
+            key: const Key('payment-record'),
+            onPressed: _busy ? null : () => _recordPayment(b),
+            icon: const Icon(Icons.point_of_sale),
+            label: const Text('Record payment'),
+          ),
+        ),
+      if (b.canVoidInvoice)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: OutlinedButton(
+            key: const Key('invoice-void'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.error,
+              side: const BorderSide(color: AppColors.error),
+              minimumSize: const Size.fromHeight(48),
+            ),
+            onPressed: _busy ? null : () => _voidInvoice(b),
+            child: const Text('Void invoice'),
+          ),
+        ),
+      if (b.canPayOnline)
+        PayInvoicePanel(
+          balance: inv!.balance,
+          busy: _busy,
+          onPay: (method, {required simulateFailure}) => _payOnline(b, method, simulateFailure: simulateFailure),
         ),
     ];
   }
@@ -573,7 +669,16 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       };
     }
     if (isOwner && b.status == BookingStatus.confirmed && b.mechanic == null) return 'Assign a mechanic to this job';
-    if (isOwner && b.status == BookingStatus.completed) return 'Tell the customer the vehicle is ready';
+    if (b.canCreateInvoice) return 'Send the invoice to the customer';
+    final inv = b.invoice;
+    if (inv != null && inv.status.isOpen && b.status != BookingStatus.cancelled) {
+      return isOwner
+          ? 'Waiting for ${formatBdt(inv.balance)} from the customer'
+          : 'Pay ${formatBdt(inv.balance)} to collect your vehicle';
+    }
+    if (isOwner && inv?.status == InvoiceStatus.paid && b.status != BookingStatus.delivered) {
+      return 'Paid. Hand the vehicle back';
+    }
     if (!isOwner && b.respondableQuotationId != null) return 'Review the quotation below and approve it';
     if (isOwner && b.status == BookingStatus.inspection && b.inspection == null) return 'Write the inspection report';
     if (isOwner && b.status == BookingStatus.inspection) return 'Send the quotation to the customer';

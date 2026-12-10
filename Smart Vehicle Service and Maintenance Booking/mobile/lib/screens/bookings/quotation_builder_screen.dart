@@ -8,34 +8,7 @@ import '../../services/api_client.dart';
 import '../../state/bookings_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
-
-class _Line {
-  _Line(this.type, {String description = '', double quantity = 1, double? unitPrice})
-    : description = TextEditingController(text: description),
-      quantity = TextEditingController(text: _plain(quantity)),
-      unitPrice = TextEditingController(text: unitPrice == null ? '' : _plain(unitPrice));
-
-  QuoteItemType type;
-  final TextEditingController description;
-  final TextEditingController quantity;
-  final TextEditingController unitPrice;
-
-  double get qty => double.tryParse(quantity.text.trim()) ?? 0;
-  double get price => double.tryParse(unitPrice.text.trim()) ?? 0;
-
-  QuotationItem toItem() =>
-      QuotationItem(type: type, description: description.text.trim(), quantity: qty, unitPrice: price);
-
-  void dispose() {
-    description.dispose();
-    quantity.dispose();
-    unitPrice.dispose();
-  }
-
-  static String _plain(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
-}
-
-final _decimal = FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'));
+import 'line_item_editor.dart';
 
 /// Garage owner: builds and sends a new quotation version.
 /// Starts from the latest version (or the booked service) and pops with the
@@ -51,7 +24,7 @@ class QuotationBuilderScreen extends StatefulWidget {
 
 class _QuotationBuilderScreenState extends State<QuotationBuilderScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final List<_Line> _lines;
+  late final List<EditableLine> _lines;
   late final TextEditingController _tax;
   late final TextEditingController _minutes;
   late final TextEditingController _validDays;
@@ -67,10 +40,10 @@ class _QuotationBuilderScreenState extends State<QuotationBuilderScreen> {
     _lines = last != null
         ? [
             for (final i in last.items)
-              _Line(i.type, description: i.description, quantity: i.quantity, unitPrice: i.unitPrice),
+              EditableLine(i.type, description: i.description, quantity: i.quantity, unitPrice: i.unitPrice),
           ]
-        : [_Line(QuoteItemType.labor, description: b.serviceName, unitPrice: b.startingPrice)];
-    _tax = TextEditingController(text: last == null || last.taxPercent == 0 ? '' : _Line._plain(last.taxPercent));
+        : [EditableLine(QuoteItemType.labor, description: b.serviceName, unitPrice: b.startingPrice)];
+    _tax = TextEditingController(text: last == null || last.taxPercent == 0 ? '' : EditableLine.plain(last.taxPercent));
     _minutes = TextEditingController(text: last?.estimatedMinutes?.toString() ?? '');
     _validDays = TextEditingController(text: '7');
     _note = TextEditingController(text: last?.garageNote ?? '');
@@ -96,7 +69,7 @@ class _QuotationBuilderScreenState extends State<QuotationBuilderScreen> {
     garageNote: _note.text.trim().isEmpty ? null : _note.text.trim(),
   );
 
-  void _addLine(QuoteItemType type) => setState(() => _lines.add(_Line(type)));
+  void _addLine(QuoteItemType type) => setState(() => _lines.add(EditableLine(type)));
 
   void _removeLine(int index) {
     final removed = _lines[index];
@@ -164,7 +137,15 @@ class _QuotationBuilderScreenState extends State<QuotationBuilderScreen> {
                 'Sending this replaces version ${last!.version}, which has not been answered yet.',
                 AppColors.primary,
               ),
-            for (var i = 0; i < _lines.length; i++) _lineCard(i),
+            for (var i = 0; i < _lines.length; i++)
+              LineItemCard(
+                line: _lines[i],
+                index: i,
+                error: _serverErrors['items.$i'],
+                onChanged: () => setState(() {}),
+                onTypeChanged: (t) => setState(() => _lines[i].type = t),
+                onRemove: () => _removeLine(i),
+              ),
             Wrap(
               spacing: 8,
               children: [
@@ -185,7 +166,7 @@ class _QuotationBuilderScreenState extends State<QuotationBuilderScreen> {
                     key: const Key('quote-tax'),
                     controller: _tax,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [_decimal],
+                    inputFormatters: [decimalInput],
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(labelText: 'Tax / VAT %', errorText: _serverErrors['tax_percent']),
                     validator: (v) => (double.tryParse((v ?? '').trim()) ?? 0) > 100 ? 'Max 100%' : null,
@@ -270,115 +251,6 @@ class _QuotationBuilderScreenState extends State<QuotationBuilderScreen> {
     ),
   );
 
-  Widget _lineCard(int i) {
-    final line = _lines[i];
-    final error = _serverErrors['items.$i'];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: AppCard(
-        key: Key('quote-line-$i'),
-        padding: const EdgeInsets.fromLTRB(14, 8, 6, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                DropdownButton<QuoteItemType>(
-                  key: Key('quote-line-$i-type'),
-                  value: line.type,
-                  underline: const SizedBox.shrink(),
-                  items: [
-                    for (final t in QuoteItemType.values)
-                      DropdownMenuItem(
-                        value: t,
-                        child: Row(children: [Icon(t.icon, size: 18), const SizedBox(width: 6), Text(t.label)]),
-                      ),
-                  ],
-                  onChanged: (t) => setState(() => line.type = t ?? line.type),
-                ),
-                const Spacer(),
-                Text(formatBdt(line.toItem().lineTotal), style: const TextStyle(fontWeight: FontWeight.w600)),
-                IconButton(
-                  key: Key('quote-line-$i-remove'),
-                  tooltip: 'Remove line',
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  onPressed: () => _removeLine(i),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Column(
-                children: [
-                  TextFormField(
-                    key: Key('quote-line-$i-desc'),
-                    controller: line.description,
-                    maxLength: 255,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(
-                      labelText: switch (line.type) {
-                        QuoteItemType.labor => 'Work to be done',
-                        QuoteItemType.part => 'Part name',
-                        QuoteItemType.fee => 'Fee',
-                      },
-                      isDense: true,
-                      counterText: '',
-                    ),
-                    validator: (v) => (v ?? '').trim().length < 2 ? 'Describe this line.' : null,
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 90,
-                        child: TextFormField(
-                          key: Key('quote-line-$i-qty'),
-                          controller: line.quantity,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          inputFormatters: [_decimal],
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: line.type == QuoteItemType.labor ? 'Hours' : 'Qty',
-                            isDense: true,
-                          ),
-                          validator: (v) => (double.tryParse((v ?? '').trim()) ?? 0) <= 0 ? '> 0' : null,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextFormField(
-                          key: Key('quote-line-$i-price'),
-                          controller: line.unitPrice,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          inputFormatters: [_decimal],
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            labelText: line.type == QuoteItemType.labor ? 'Rate (৳)' : 'Unit price (৳)',
-                            isDense: true,
-                          ),
-                          validator: (v) {
-                            final n = double.tryParse((v ?? '').trim());
-                            return n == null || n > 1000000 ? 'Enter a price.' : null;
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(error, style: const TextStyle(color: AppColors.error, fontSize: 12)),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _totals(QuotationDraft d) {
     double sum(QuoteItemType t) => d.items.where((i) => i.type == t).fold(0.0, (a, i) => a + i.lineTotal);
     Widget row(String label, double v, {bool bold = false, Key? key}) => Padding(
@@ -402,7 +274,7 @@ class _QuotationBuilderScreenState extends State<QuotationBuilderScreen> {
           row('Labour', sum(QuoteItemType.labor)),
           row('Parts', sum(QuoteItemType.part)),
           if (sum(QuoteItemType.fee) > 0) row('Other charges', sum(QuoteItemType.fee)),
-          if (d.taxAmount > 0) row('Tax (${_Line._plain(d.taxPercent)}%)', d.taxAmount),
+          if (d.taxAmount > 0) row('Tax (${EditableLine.plain(d.taxPercent)}%)', d.taxAmount),
           const Divider(),
           row('Total', d.grandTotal, bold: true, key: const Key('quote-total')),
         ],

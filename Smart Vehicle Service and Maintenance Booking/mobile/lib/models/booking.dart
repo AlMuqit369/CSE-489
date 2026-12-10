@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'invoice.dart';
 import 'mechanic.dart';
 import 'quotation.dart';
 import 'vehicle.dart';
@@ -107,6 +108,15 @@ class Booking {
     this.canAssignMechanic = false,
     this.canRespondAssignment = false,
     this.canPostUpdate = false,
+    this.invoiceStatus,
+    this.invoiceTotal,
+    this.invoiceBalance,
+    this.invoice,
+    this.invoiceDraft,
+    this.canCreateInvoice = false,
+    this.canVoidInvoice = false,
+    this.canRecordPayment = false,
+    this.canPayOnline = false,
   });
 
   final int id;
@@ -161,6 +171,23 @@ class Booking {
   /// The signed-in mechanic was given this job and hasn't answered yet.
   final bool canRespondAssignment;
   final bool canPostUpdate;
+
+  /// Summary of the current invoice (also in the booking list).
+  final InvoiceStatus? invoiceStatus;
+  final double? invoiceTotal;
+  final double? invoiceBalance;
+
+  /// The current invoice with lines and payments (details endpoint only).
+  final Invoice? invoice;
+
+  /// Garage owner: what a new invoice starts from.
+  final InvoiceDraft? invoiceDraft;
+  final bool canCreateInvoice;
+  final bool canVoidInvoice;
+  final bool canRecordPayment;
+
+  /// Customer: can pay the balance through the sandbox gateway.
+  final bool canPayOnline;
 
   Quotation? get latestQuotation => quotations.isEmpty ? null : quotations.first;
 
@@ -218,6 +245,16 @@ class Booking {
       canAssignMechanic: json['can_assign_mechanic'] as bool? ?? false,
       canRespondAssignment: json['can_respond_assignment'] as bool? ?? false,
       canPostUpdate: json['can_post_update'] as bool? ?? false,
+      invoiceStatus: InvoiceStatus.fromApi(json['invoice_status'] as String?),
+      invoiceTotal: (json['invoice_total'] as num?)?.toDouble(),
+      invoiceBalance: (json['invoice_balance'] as num?)?.toDouble(),
+      invoice: json['invoice'] == null ? null : Invoice.fromJson(json['invoice'] as Map<String, dynamic>),
+      invoiceDraft:
+          json['invoice_draft'] == null ? null : InvoiceDraft.fromJson(json['invoice_draft'] as Map<String, dynamic>),
+      canCreateInvoice: json['can_create_invoice'] as bool? ?? false,
+      canVoidInvoice: json['can_void_invoice'] as bool? ?? false,
+      canRecordPayment: json['can_record_payment'] as bool? ?? false,
+      canPayOnline: json['can_pay_online'] as bool? ?? false,
     );
   }
 }

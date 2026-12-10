@@ -2,8 +2,15 @@ const crypto = require('crypto');
 const express = require('express');
 const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { validateInspection, validateQuotation, validateRepairUpdate } = require('../validation');
+const {
+  validateInspection,
+  validateInvoice,
+  validatePayment,
+  validateQuotation,
+  validateRepairUpdate,
+} = require('../validation');
 const { effectiveStatus, loadInspection, loadQuotations } = require('../quotationData');
+const { invoiceDraft, loadInvoice } = require('../invoiceData');
 
 // Service booking: customers book a garage service for one of their vehicles;
 // garage owners accept, reject, start and complete bookings.
@@ -65,6 +72,11 @@ const QUOTABLE = ['inspection', 'quotation_pending', 'approved', 'in_progress'];
 // A mechanic can be assigned, and progress posted, in these statuses.
 const ASSIGNABLE = ['confirmed', 'inspection', 'quotation_pending', 'approved', 'in_progress'];
 const UPDATABLE = ['approved', 'in_progress', 'quotation_pending'];
+
+// The garage can issue the invoice once the work is done. The car is only
+// handed back (delivered) after the invoice is paid in full.
+const INVOICABLE = ['completed', 'ready_for_pickup'];
+const PAYABLE_INVOICE = ['issued', 'partially_paid'];
 
 // An assignment that still counts as "the booking's mechanic".
 const CURRENT_ASSIGNMENT = "('assigned', 'accepted', 'completed')";
@@ -187,7 +199,9 @@ const SELECT_BOOKING = `
          mu.full_name AS mechanic_name,
          (SELECT ru.progress_percent FROM repair_updates ru
            WHERE ru.booking_id = b.id AND ru.progress_percent IS NOT NULL
-           ORDER BY ru.id DESC LIMIT 1) AS progress_percent
+           ORDER BY ru.id DESC LIMIT 1) AS progress_percent,
+         inv.id AS invoice_id, inv.invoice_number, inv.status AS invoice_status,
+         inv.total_amount AS invoice_total, inv.amount_paid AS invoice_paid
     FROM bookings b
     JOIN garages g  ON g.id = b.garage_id
     JOIN vehicles v ON v.id = b.vehicle_id
@@ -196,7 +210,10 @@ const SELECT_BOOKING = `
          SELECT a.id FROM mechanic_assignments a
           WHERE a.booking_id = b.id AND a.status IN ${CURRENT_ASSIGNMENT}
           ORDER BY a.id DESC LIMIT 1)
-    LEFT JOIN users mu ON mu.id = ma.mechanic_user_id`;
+    LEFT JOIN users mu ON mu.id = ma.mechanic_user_id
+    LEFT JOIN invoices inv ON inv.id = (
+         SELECT i.id FROM invoices i WHERE i.booking_id = b.id AND i.status <> 'void'
+          ORDER BY i.id DESC LIMIT 1)`;
 
 const isCustomerOf = (row, auth) => auth.role === 'customer' && row.customer_user_id === auth.userId;
 const isGarageOf = (row, auth) => auth.role === 'garage_owner' && row.garage_owner_id === auth.userId;
@@ -210,7 +227,9 @@ function nextStatuses(row, auth) {
   if (isCustomerOf(row, auth)) role = 'customer';
   else if (isGarageOf(row, auth)) role = 'garage_owner';
   else if (isWorkingMechanic(row, auth)) role = 'mechanic';
-  return (role && TRANSITIONS[role][row.status]) || [];
+  const next = (role && TRANSITIONS[role][row.status]) || [];
+  // Hand the car back only once the invoice is paid.
+  return next.filter((s) => s !== 'delivered' || row.invoice_status === 'paid');
 }
 
 function toBooking(row, auth, history) {
@@ -250,6 +269,13 @@ function toBooking(row, auth, history) {
       : null,
     progress_percent: row.progress_percent == null ? null : Number(row.progress_percent),
     quotation_total: row.quotation_total == null ? null : Number(row.quotation_total),
+    // Billing is between the garage and the customer; mechanics don't see it.
+    invoice_status: auth.role === 'mechanic' ? null : row.invoice_status || null,
+    invoice_total: auth.role === 'mechanic' || row.invoice_total == null ? null : Number(row.invoice_total),
+    invoice_balance:
+      auth.role === 'mechanic' || row.invoice_total == null
+        ? null
+        : Math.round((Number(row.invoice_total) - Number(row.invoice_paid)) * 100) / 100,
     next_statuses: nextStatuses(row, auth),
   };
   if (history) out.history = history;
@@ -261,21 +287,32 @@ function toBooking(row, auth, history) {
  * quotation versions and what the current user may do with them.
  */
 async function detailed(conn, row, auth) {
-  const [history, inspection, quotations, updates] = await Promise.all([
+  const isOwner = isGarageOf(row, auth);
+  const isCustomer = isCustomerOf(row, auth);
+  const working = isWorkingMechanic(row, auth);
+  const canCreateInvoice = isOwner && !row.invoice_id && INVOICABLE.includes(row.status);
+  const [history, inspection, quotations, updates, invoice, draft] = await Promise.all([
     historyFor(conn, row.id),
     loadInspection(conn, row.id),
     loadQuotations(conn, row.id),
     repairUpdatesFor(conn, row.id),
+    isOwner || isCustomer ? loadInvoice(conn, row.id) : null,
+    canCreateInvoice ? invoiceDraft(conn, row) : null,
   ]);
-  const isOwner = isGarageOf(row, auth);
-  const isCustomer = isCustomerOf(row, auth);
-  const working = isWorkingMechanic(row, auth);
   const latest = quotations[0];
+  const payable = Boolean(invoice) && PAYABLE_INVOICE.includes(invoice.status);
   return {
     ...toBooking(row, auth, history),
     inspection,
     quotations,
     repair_updates: updates,
+    invoice,
+    // Lines a new invoice starts from (the approved quotation, or the listed price).
+    invoice_draft: draft,
+    can_create_invoice: canCreateInvoice,
+    can_void_invoice: isOwner && payable && invoice.amount_paid === 0,
+    can_record_payment: isOwner && payable,
+    can_pay_online: isCustomer && payable,
     can_edit_inspection: (isOwner || working) && row.status === 'inspection',
     can_assign_mechanic: isOwner && ASSIGNABLE.includes(row.status),
     can_respond_assignment:
@@ -812,6 +849,155 @@ router.post('/:id/updates', requireRole('garage_owner', 'mechanic'), async (req,
       'INSERT INTO repair_updates (booking_id, updated_by_user_id, status, message, progress_percent) VALUES (?, ?, ?, ?, ?)',
       [row.id, req.auth.userId, row.status, value.message, value.progress],
     );
+    return null;
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Invoices & payments
+// ---------------------------------------------------------------------------
+
+const METHOD_LABEL = { cash: 'cash', card: 'card', mobile_banking: 'mobile banking' };
+
+/** Records a succeeded payment and moves the invoice to partially paid / paid. */
+async function applyPayment(conn, row, auth, invoice, payment) {
+  await conn.query(
+    `INSERT INTO payments (invoice_id, recorded_by_user_id, channel, method, status, amount, transaction_reference, note, paid_at)
+     VALUES (?, ?, ?, ?, 'succeeded', ?, ?, ?, NOW())`,
+    [invoice.id, auth.userId, payment.channel, payment.method, payment.amount, payment.reference, payment.note],
+  );
+  const paid = Math.round((invoice.amount_paid + payment.amount) * 100) / 100;
+  const full = paid >= invoice.total_amount;
+  await conn.query(
+    `UPDATE invoices SET amount_paid = ?, status = ?, paid_at = ${full ? 'NOW()' : 'NULL'} WHERE id = ?`,
+    [paid, full ? 'paid' : 'partially_paid', invoice.id],
+  );
+  const how = payment.channel === 'online_sandbox' ? `online by ${METHOD_LABEL[payment.method]} (sandbox)` : `in ${METHOD_LABEL[payment.method]}`;
+  const note = full
+    ? `${bdt(payment.amount)} paid ${how}. Invoice ${invoice.invoice_number} is paid in full`
+    : `${bdt(payment.amount)} paid ${how}. ${bdt(invoice.total_amount - paid)} still owed`;
+  await addHistory(conn, row.id, auth.userId, row.status, row.status, note);
+}
+
+// POST /api/bookings/:id/invoice   (garage owner, once the work is completed)
+// body: { items: [{ item_type, description, quantity, unit_price }], tax_percent, discount_amount, due_days, notes }
+// Without items, the invoice copies the approved quotation (or the listed price).
+router.post('/:id/invoice', requireRole('garage_owner'), async (req, res) => {
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!isGarageOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    if (!INVOICABLE.includes(row.status)) {
+      return [409, { message: 'Mark the work completed before issuing the invoice.' }];
+    }
+    if (row.invoice_id) return [409, { message: `Invoice ${row.invoice_number} has already been issued.` }];
+
+    const draft = await invoiceDraft(conn, row);
+    const body = req.body || {};
+    const input = Array.isArray(body.items) ? body : { ...body, items: draft.items, tax_percent: body.tax_percent ?? draft.tax_percent };
+    const { errors, value } = validateInvoice(input);
+    if (Object.keys(errors).length) return [400, { message: 'Please fix the highlighted fields.', errors }];
+
+    const [created] = await conn.query(
+      `INSERT INTO invoices (booking_id, quotation_id, invoice_number, subtotal, discount_amount, tax_percent, tax_amount,
+                             total_amount, notes, created_by_user_id, due_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))`,
+      [
+        row.id,
+        draft.quotation_id,
+        `TMP-${crypto.randomBytes(8).toString('hex')}`,
+        value.subtotal,
+        value.discount,
+        value.taxPercent,
+        value.taxAmount,
+        value.total,
+        value.notes,
+        req.auth.userId,
+        value.dueDays,
+      ],
+    );
+    const number = `INV-${new Date().getFullYear()}-${String(created.insertId).padStart(5, '0')}`;
+    await conn.query('UPDATE invoices SET invoice_number = ? WHERE id = ?', [number, created.insertId]);
+    await conn.query(
+      'INSERT INTO invoice_items (invoice_id, item_type, description, quantity, unit_price, line_total, sort_order) VALUES ?',
+      [value.items.map((i, n) => [created.insertId, i.type, i.description, i.quantity, i.unitPrice, i.lineTotal, n])],
+    );
+    await addHistory(conn, row.id, req.auth.userId, row.status, row.status, `Invoice ${number} issued: ${bdt(value.total)}`);
+    return null;
+  });
+});
+
+// POST /api/bookings/:id/invoice/void   (garage owner)   body: { reason }
+// Only an invoice with nothing paid yet; the garage can then issue a corrected one.
+router.post('/:id/invoice/void', requireRole('garage_owner'), async (req, res) => {
+  const reason = String((req.body || {}).reason || '').trim().slice(0, 500);
+  if (!reason) return res.status(400).json({ message: 'Say why the invoice is void.', errors: { reason: 'Give a reason.' } });
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!isGarageOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    if (!row.invoice_id) return [404, { message: 'There is no invoice to void.' }];
+    if (row.invoice_status !== 'issued' || Number(row.invoice_paid) > 0) {
+      return [409, { message: 'An invoice with payments on it cannot be voided.' }];
+    }
+    await conn.query("UPDATE invoices SET status = 'void', void_reason = ?, voided_at = NOW() WHERE id = ?", [reason, row.invoice_id]);
+    await addHistory(conn, row.id, req.auth.userId, row.status, row.status, `Invoice ${row.invoice_number} voided: ${reason}`);
+    return null;
+  });
+});
+
+// POST /api/bookings/:id/payments   (garage owner: money received at the garage)
+// body: { amount, method: cash|card|mobile_banking, transaction_reference, note }
+router.post('/:id/payments', requireRole('garage_owner'), async (req, res) => {
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!isGarageOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    const invoice = await loadInvoice(conn, row.id);
+    if (!invoice || !PAYABLE_INVOICE.includes(invoice.status)) {
+      return [409, { message: invoice ? 'This invoice is already paid.' : 'Issue the invoice first.' }];
+    }
+    const { errors, value } = validatePayment(req.body || {}, invoice.balance);
+    if (Object.keys(errors).length) return [400, { message: 'Please fix the highlighted fields.', errors }];
+    if (value.reference) {
+      const [dup] = await conn.query('SELECT id FROM payments WHERE transaction_reference = ?', [value.reference]);
+      if (dup.length) {
+        return [409, { message: 'That transaction ID was already used.', errors: { transaction_reference: 'Already recorded.' } }];
+      }
+    }
+    await applyPayment(conn, row, req.auth, invoice, { ...value, channel: 'at_garage' });
+    return null;
+  });
+});
+
+// POST /api/bookings/:id/invoice/pay   (the customer, through the SANDBOX gateway)
+// body: { method: card|mobile_banking, simulate: success|failure }
+// Test mode only: no card or account details are collected and no money moves.
+// The full balance is paid. A failed attempt is kept on the invoice.
+router.post('/:id/invoice/pay', requireRole('customer'), async (req, res) => {
+  const method = String((req.body || {}).method || '');
+  const fail = (req.body || {}).simulate === 'failure';
+  if (!['card', 'mobile_banking'].includes(method)) {
+    return res.status(400).json({ message: 'Choose card or mobile banking.', errors: { method: 'Choose card or mobile banking.' } });
+  }
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!isCustomerOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    const invoice = await loadInvoice(conn, row.id);
+    if (!invoice || !PAYABLE_INVOICE.includes(invoice.status)) {
+      return [409, { message: invoice ? 'This invoice is already paid.' : 'The garage has not issued the invoice yet.' }];
+    }
+    const reference = `SBX-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+    if (fail) {
+      await conn.query(
+        `INSERT INTO payments (invoice_id, recorded_by_user_id, channel, method, status, amount, transaction_reference, note)
+         VALUES (?, ?, 'online_sandbox', ?, 'failed', ?, ?, 'Declined by the sandbox gateway')`,
+        [invoice.id, req.auth.userId, method, invoice.balance, reference],
+      );
+      return null; // the attempt is kept; the booking comes back with it
+    }
+    await applyPayment(conn, row, req.auth, invoice, {
+      channel: 'online_sandbox',
+      method,
+      amount: invoice.balance,
+      reference,
+      note: null,
+    });
     return null;
   });
 });

@@ -273,6 +273,74 @@ CREATE TABLE IF NOT EXISTS repair_updates (
   CONSTRAINT fk_updates_user FOREIGN KEY (updated_by_user_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Feature: Invoices & payments -----------------------------------------------
+
+-- The final bill, issued by the garage once the work is done. A booking has
+-- at most one invoice that is not void; voiding an unpaid invoice lets the
+-- garage issue a corrected one. Totals are worked out by the API.
+CREATE TABLE IF NOT EXISTS invoices (
+  id                 INT           NOT NULL AUTO_INCREMENT,
+  booking_id         INT           NOT NULL,
+  quotation_id       INT           NULL, -- the approved quotation it was built from
+  invoice_number     VARCHAR(30)   NOT NULL,
+  status             ENUM('issued', 'partially_paid', 'paid', 'void') NOT NULL DEFAULT 'issued',
+  subtotal           DECIMAL(10,2) NOT NULL,
+  discount_amount    DECIMAL(10,2) NOT NULL DEFAULT 0,
+  tax_percent        DECIMAL(5,2)  NOT NULL DEFAULT 0,
+  tax_amount         DECIMAL(10,2) NOT NULL DEFAULT 0,
+  total_amount       DECIMAL(10,2) NOT NULL,
+  amount_paid        DECIMAL(10,2) NOT NULL DEFAULT 0,
+  notes              VARCHAR(1000) NULL,
+  void_reason        VARCHAR(500)  NULL,
+  created_by_user_id INT           NULL,
+  issued_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  due_at             DATETIME      NULL,
+  paid_at            DATETIME      NULL,
+  voided_at          DATETIME      NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_invoices_number (invoice_number),
+  KEY idx_invoices_booking (booking_id, status),
+  CONSTRAINT fk_invoices_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE CASCADE,
+  CONSTRAINT fk_invoices_quotation FOREIGN KEY (quotation_id) REFERENCES quotations (id) ON DELETE SET NULL,
+  CONSTRAINT fk_invoices_creator FOREIGN KEY (created_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS invoice_items (
+  id          INT           NOT NULL AUTO_INCREMENT,
+  invoice_id  INT           NOT NULL,
+  item_type   ENUM('labor', 'part', 'fee') NOT NULL,
+  description VARCHAR(255)  NOT NULL,
+  quantity    DECIMAL(10,2) NOT NULL DEFAULT 1,
+  unit_price  DECIMAL(10,2) NOT NULL,
+  line_total  DECIMAL(10,2) NOT NULL,
+  sort_order  INT           NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_invoice_items_invoice (invoice_id, sort_order),
+  CONSTRAINT fk_invoice_items_invoice FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Money received against an invoice: recorded by the garage (cash, card or
+-- mobile banking at the counter) or paid by the customer through the sandbox
+-- gateway (test mode only, no real money). Failed attempts are kept too.
+CREATE TABLE IF NOT EXISTS payments (
+  id                    INT           NOT NULL AUTO_INCREMENT,
+  invoice_id            INT           NOT NULL,
+  recorded_by_user_id   INT           NULL,
+  channel               ENUM('at_garage', 'online_sandbox') NOT NULL DEFAULT 'at_garage',
+  method                ENUM('cash', 'card', 'mobile_banking') NOT NULL,
+  status                ENUM('pending', 'succeeded', 'failed', 'refunded') NOT NULL DEFAULT 'pending',
+  amount                DECIMAL(10,2) NOT NULL,
+  transaction_reference VARCHAR(120)  NULL,
+  note                  VARCHAR(500)  NULL,
+  paid_at               DATETIME      NULL,
+  created_at            DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_payments_reference (transaction_reference),
+  KEY idx_payments_invoice (invoice_id, status),
+  CONSTRAINT fk_payments_invoice FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE,
+  CONSTRAINT fk_payments_user FOREIGN KEY (recorded_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Feature: Admin panel ------------------------------------------------------
 
 -- Every admin action (verify a garage, deactivate a user, edit the service

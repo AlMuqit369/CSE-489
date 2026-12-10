@@ -353,7 +353,66 @@ function validateRepairUpdate(body) {
   return { errors, value: { message, progress } };
 }
 
+// --- Invoices & payments ------------------------------------------------------
+
+const PAYMENT_METHODS = ['cash', 'card', 'mobile_banking'];
+
+/**
+ * The garage's final invoice: lines like a quotation, an optional discount
+ * (taken off before tax), tax %, days until due and a note. Totals are worked
+ * out here; the app's numbers are never trusted.
+ */
+function validateInvoice(body) {
+  const quote = validateQuotation({ items: body.items, tax_percent: body.tax_percent, valid_days: 1 });
+  const errors = {};
+  for (const [k, v] of Object.entries(quote.errors)) if (k === 'items' || k.startsWith('items.') || k === 'tax_percent') errors[k] = v;
+  const subtotal = round2(quote.value.items.reduce((a, i) => a + i.lineTotal, 0));
+  const discount = body.discount_amount === undefined || body.discount_amount === '' || body.discount_amount === null ? 0 : Number(body.discount_amount);
+  const dueDays = body.due_days === undefined || body.due_days === '' || body.due_days === null ? 0 : Number(body.due_days);
+  const notes = text(body.notes);
+
+  if (!Number.isFinite(discount) || discount < 0) errors.discount_amount = 'Discount must be 0 or more.';
+  else if (discount > subtotal) errors.discount_amount = 'The discount cannot be more than the subtotal.';
+  if (!Number.isInteger(dueDays) || dueDays < 0 || dueDays > 30) errors.due_days = 'Due within 0 - 30 days.';
+  if (notes.length > 1000) errors.notes = 'Keep the note under 1000 characters.';
+
+  const discounted = round2(subtotal - (Number.isFinite(discount) ? Math.min(Math.max(discount, 0), subtotal) : 0));
+  const taxAmount = round2((discounted * quote.value.taxPercent) / 100);
+  return {
+    errors,
+    value: {
+      items: quote.value.items,
+      subtotal,
+      discount: round2(subtotal - discounted),
+      taxPercent: quote.value.taxPercent,
+      taxAmount,
+      total: round2(discounted + taxAmount),
+      dueDays,
+      notes: notes || null,
+    },
+  };
+}
+
+/** A payment the garage received at the counter. `balance` is what is still owed. */
+function validatePayment(body, balance) {
+  const errors = {};
+  const amount = Number(body.amount);
+  const method = text(body.method);
+  const reference = text(body.transaction_reference);
+  const note = text(body.note);
+  if (!Number.isFinite(amount) || amount <= 0) errors.amount = 'Enter the amount received.';
+  else if (round2(amount) > round2(balance)) errors.amount = `That is more than the ${round2(balance)} still owed.`;
+  if (!PAYMENT_METHODS.includes(method)) errors.method = 'Choose cash, card or mobile banking.';
+  if (reference.length > 120) errors.transaction_reference = 'Keep the reference under 120 characters.';
+  if (method === 'mobile_banking' && !reference) errors.transaction_reference = 'Enter the transaction ID from the bKash/Nagad message.';
+  if (note.length > 500) errors.note = 'Keep the note under 500 characters.';
+  return { errors, value: { amount: round2(amount), method, reference: reference || null, note: note || null } };
+}
+
 module.exports = {
+  validateInvoice,
+  validatePayment,
+  PAYMENT_METHODS,
   validateMechanic,
   validateRepairUpdate,
   validateInspection,

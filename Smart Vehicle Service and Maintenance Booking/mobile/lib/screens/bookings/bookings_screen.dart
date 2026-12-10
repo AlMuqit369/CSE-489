@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/app_user.dart';
 import '../../models/booking.dart';
+import '../../models/invoice.dart';
 import '../../models/mechanic.dart';
 import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
@@ -151,7 +152,18 @@ class BookingCard extends StatelessWidget {
                   children: [
                     StatusPill(label: b.status.label, color: b.status.color, icon: b.status.icon),
                     Text(formatTime(b.start), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                    if (b.quotationTotal != null)
+                    if (b.invoiceStatus == InvoiceStatus.paid)
+                      const Text(
+                        'Paid',
+                        style: TextStyle(fontSize: 12, color: Color(0xFF2E7D32), fontWeight: FontWeight.w600),
+                      )
+                    else if (b.invoiceBalance != null)
+                      Text(
+                        '${formatBdt(b.invoiceBalance!)} due',
+                        key: const Key('booking-card-due'),
+                        style: const TextStyle(fontSize: 12, color: AppColors.accent, fontWeight: FontWeight.w700),
+                      )
+                    else if (b.quotationTotal != null)
                       Text(
                         '${formatBdt(b.quotationTotal!)} quoted',
                         style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w600),

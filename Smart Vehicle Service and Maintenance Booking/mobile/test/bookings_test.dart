@@ -121,6 +121,8 @@ void main() {
         FakeBookingApi.sample(next: const [BookingStatus.confirmed, BookingStatus.rejected]),
       ]);
       await pumpSignedIn(tester, role: UserRole.garageOwner, bookings: bookings);
+      tester.view.physicalSize = const Size(1080, 9000); // the finished booking is a long page
+      await tester.pumpAndSettle();
 
       expect(find.text('1 new booking request'), findsOneWidget);
       await tap(tester, find.text('Bookings'));

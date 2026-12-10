@@ -1,4 +1,5 @@
 import '../models/booking.dart';
+import '../models/invoice.dart';
 import '../models/quotation.dart';
 import 'api_client.dart';
 
@@ -28,6 +29,20 @@ abstract class BookingApi {
 
   /// Garage owner or the working mechanic: posts a progress note.
   Future<Booking> postRepairUpdate(int bookingId, String message, {int? progressPercent});
+
+  /// Garage owner: issues the final invoice once the work is completed.
+  Future<Booking> issueInvoice(int bookingId, InvoiceInput input);
+
+  /// Garage owner: voids an invoice nothing has been paid on.
+  Future<Booking> voidInvoice(int bookingId, String reason);
+
+  /// Garage owner: records money received at the garage.
+  Future<Booking> recordPayment(int bookingId, PaymentInput input);
+
+  /// Customer: pays the balance through the SANDBOX gateway (test mode, no
+  /// money moves). With [simulateFailure] the gateway declines; the failed
+  /// attempt is kept on the invoice.
+  Future<Booking> payOnline(int bookingId, PaymentMethod method, {bool simulateFailure = false});
 }
 
 class HttpBookingApi implements BookingApi {
@@ -96,6 +111,25 @@ class HttpBookingApi implements BookingApi {
     });
     return data['booking'] == null ? null : _booking(data);
   }
+
+  @override
+  Future<Booking> issueInvoice(int bookingId, InvoiceInput input) async =>
+      _booking(await _client.post('/bookings/$bookingId/invoice', input.toJson()));
+
+  @override
+  Future<Booking> voidInvoice(int bookingId, String reason) async =>
+      _booking(await _client.post('/bookings/$bookingId/invoice/void', {'reason': reason}));
+
+  @override
+  Future<Booking> recordPayment(int bookingId, PaymentInput input) async =>
+      _booking(await _client.post('/bookings/$bookingId/payments', input.toJson()));
+
+  @override
+  Future<Booking> payOnline(int bookingId, PaymentMethod method, {bool simulateFailure = false}) async =>
+      _booking(await _client.post('/bookings/$bookingId/invoice/pay', {
+        'method': method.apiValue,
+        'simulate': simulateFailure ? 'failure' : 'success',
+      }));
 
   @override
   Future<Booking> postRepairUpdate(int bookingId, String message, {int? progressPercent}) async => _booking(

@@ -124,7 +124,7 @@ void main() {
       expect(find.text('Sumi Akter (not accepted yet)'), findsOneWidget);
     });
 
-    testWidgets('hands a finished car back: ready for pickup, then delivered', (tester) async {
+    testWidgets('hands a paid car back: ready for pickup, then delivered', (tester) async {
       final bookings = FakeBookingApi(
         role: 'garage_owner',
         bookings: [
@@ -133,13 +133,14 @@ void main() {
             role: 'garage_owner',
             next: const [BookingStatus.readyForPickup, BookingStatus.delivered],
             mechanic: const BookingMechanic(id: 7, fullName: 'Rafiq Hasan', status: AssignmentStatus.completed),
+            invoice: FakeBookingApi.invoiceFor(FakeBookingApi.brakeJob, paid: 5250),
           ),
         ],
       );
       await _pump(tester, UserRole.garageOwner, bookings);
       await _openBooking(tester, tab: 'Bookings', tabLabel: 'Upcoming');
 
-      expect(find.text('Tell the customer the vehicle is ready'), findsOneWidget);
+      expect(find.text('Paid. Hand the vehicle back'), findsOneWidget);
       expect(find.text('Repair finished'), findsOneWidget);
       await tapDown(tester, find.byKey(const Key('booking-action-ready_for_pickup')));
       expect(find.text('READY FOR PICKUP'), findsOneWidget);
