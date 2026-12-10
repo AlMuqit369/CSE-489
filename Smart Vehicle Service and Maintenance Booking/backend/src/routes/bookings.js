@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { validateInspection, validateQuotation } = require('../validation');
+const { validateInspection, validateQuotation, validateRepairUpdate } = require('../validation');
 const { effectiveStatus, loadInspection, loadQuotations } = require('../quotationData');
 
 // Service booking: customers book a garage service for one of their vehicles;
@@ -12,6 +12,10 @@ const { effectiveStatus, loadInspection, loadQuotations } = require('../quotatio
 // write a report and send an itemised quotation. The customer approves it,
 // asks for changes or declines it. Repair starts only after approval, and
 // extra work during a repair needs a new, approved quotation version.
+//
+// Mechanics: the garage owner assigns a mechanic, who accepts or declines the
+// job, inspects, starts and completes the repair and posts progress updates.
+// The owner then marks the car ready for pickup and delivered.
 const router = express.Router();
 router.use(requireAuth);
 
@@ -44,11 +48,26 @@ const TRANSITIONS = {
     quotation_pending: ['cancelled'],
     approved: ['in_progress', 'cancelled'],
     in_progress: ['completed'],
+    completed: ['ready_for_pickup', 'delivered'],
+    ready_for_pickup: ['delivered'],
+  },
+  // Only a mechanic who accepted the job.
+  mechanic: {
+    confirmed: ['inspection'],
+    approved: ['in_progress'],
+    in_progress: ['completed'],
   },
 };
 
 // The garage may send a (new) quotation while the booking is in one of these.
 const QUOTABLE = ['inspection', 'quotation_pending', 'approved', 'in_progress'];
+
+// A mechanic can be assigned, and progress posted, in these statuses.
+const ASSIGNABLE = ['confirmed', 'inspection', 'quotation_pending', 'approved', 'in_progress'];
+const UPDATABLE = ['approved', 'in_progress', 'quotation_pending'];
+
+// An assignment that still counts as "the booking's mechanic".
+const CURRENT_ASSIGNMENT = "('assigned', 'accepted', 'completed')";
 
 // --- Date helpers (all times are the garage's local wall-clock time) --------
 
@@ -163,17 +182,34 @@ const SELECT_BOOKING = `
          u.full_name AS customer_name, u.phone AS customer_phone,
          (SELECT q.grand_total FROM quotations q
            WHERE q.booking_id = b.id AND q.status IN ('sent', 'approved')
-           ORDER BY q.version DESC LIMIT 1) AS quotation_total
+           ORDER BY q.version DESC LIMIT 1) AS quotation_total,
+         ma.id AS assignment_id, ma.mechanic_user_id AS mechanic_id, ma.status AS assignment_status,
+         mu.full_name AS mechanic_name,
+         (SELECT ru.progress_percent FROM repair_updates ru
+           WHERE ru.booking_id = b.id AND ru.progress_percent IS NOT NULL
+           ORDER BY ru.id DESC LIMIT 1) AS progress_percent
     FROM bookings b
     JOIN garages g  ON g.id = b.garage_id
     JOIN vehicles v ON v.id = b.vehicle_id
-    JOIN users u    ON u.id = b.customer_user_id`;
+    JOIN users u    ON u.id = b.customer_user_id
+    LEFT JOIN mechanic_assignments ma ON ma.id = (
+         SELECT a.id FROM mechanic_assignments a
+          WHERE a.booking_id = b.id AND a.status IN ${CURRENT_ASSIGNMENT}
+          ORDER BY a.id DESC LIMIT 1)
+    LEFT JOIN users mu ON mu.id = ma.mechanic_user_id`;
+
+const isCustomerOf = (row, auth) => auth.role === 'customer' && row.customer_user_id === auth.userId;
+const isGarageOf = (row, auth) => auth.role === 'garage_owner' && row.garage_owner_id === auth.userId;
+/** The booking's mechanic, once they have accepted the job. */
+const isWorkingMechanic = (row, auth) =>
+  auth.role === 'mechanic' && row.mechanic_id === auth.userId && row.assignment_status === 'accepted';
 
 /** Which statuses the current user may move this booking to. */
 function nextStatuses(row, auth) {
-  const isCustomer = auth.role === 'customer' && row.customer_user_id === auth.userId;
-  const isOwner = auth.role === 'garage_owner' && row.garage_owner_id === auth.userId;
-  const role = isCustomer ? 'customer' : isOwner ? 'garage_owner' : null;
+  let role = null;
+  if (isCustomerOf(row, auth)) role = 'customer';
+  else if (isGarageOf(row, auth)) role = 'garage_owner';
+  else if (isWorkingMechanic(row, auth)) role = 'mechanic';
   return (role && TRANSITIONS[role][row.status]) || [];
 }
 
@@ -202,7 +238,17 @@ function toBooking(row, auth, history) {
       model: row.model,
       vehicle_type: row.vehicle_type,
     },
-    customer: { id: row.customer_user_id, full_name: row.customer_name, phone: row.customer_phone },
+    // Mechanics see who the car belongs to, not their phone number.
+    customer: {
+      id: row.customer_user_id,
+      full_name: row.customer_name,
+      phone: auth.role === 'mechanic' ? null : row.customer_phone,
+    },
+    // Customers see the mechanic's name only, never their contact details.
+    mechanic: row.mechanic_id
+      ? { id: row.mechanic_id, full_name: row.mechanic_name, assignment_status: row.assignment_status }
+      : null,
+    progress_percent: row.progress_percent == null ? null : Number(row.progress_percent),
     quotation_total: row.quotation_total == null ? null : Number(row.quotation_total),
     next_statuses: nextStatuses(row, auth),
   };
@@ -215,32 +261,54 @@ function toBooking(row, auth, history) {
  * quotation versions and what the current user may do with them.
  */
 async function detailed(conn, row, auth) {
-  const [history, inspection, quotations] = await Promise.all([
+  const [history, inspection, quotations, updates] = await Promise.all([
     historyFor(conn, row.id),
     loadInspection(conn, row.id),
     loadQuotations(conn, row.id),
+    repairUpdatesFor(conn, row.id),
   ]);
-  const isOwner = auth.role === 'garage_owner' && row.garage_owner_id === auth.userId;
-  const isCustomer = auth.role === 'customer' && row.customer_user_id === auth.userId;
+  const isOwner = isGarageOf(row, auth);
+  const isCustomer = isCustomerOf(row, auth);
+  const working = isWorkingMechanic(row, auth);
   const latest = quotations[0];
   return {
     ...toBooking(row, auth, history),
     inspection,
     quotations,
-    can_edit_inspection: isOwner && row.status === 'inspection',
+    repair_updates: updates,
+    can_edit_inspection: (isOwner || working) && row.status === 'inspection',
+    can_assign_mechanic: isOwner && ASSIGNABLE.includes(row.status),
+    can_respond_assignment:
+      auth.role === 'mechanic' && row.mechanic_id === auth.userId && row.assignment_status === 'assigned' &&
+      ASSIGNABLE.includes(row.status),
+    can_post_update: (isOwner || working) && UPDATABLE.includes(row.status),
     can_send_quotation: isOwner && Boolean(inspection) && QUOTABLE.includes(row.status),
     respondable_quotation_id:
       isCustomer && row.status === 'quotation_pending' && latest && latest.status === 'sent' ? latest.id : null,
   };
 }
 
-/** Loads one booking the current user is allowed to see, or undefined. */
+/**
+ * Loads one booking the current user is allowed to see, or undefined: its
+ * customer, the garage owner, or the mechanic currently assigned to it.
+ */
 async function findVisible(conn, id, auth) {
   const [rows] = await conn.query(
-    `${SELECT_BOOKING} WHERE b.id = ? AND (b.customer_user_id = ? OR g.owner_user_id = ?) LIMIT 1`,
-    [id, auth.userId, auth.userId],
+    `${SELECT_BOOKING} WHERE b.id = ? AND (b.customer_user_id = ? OR g.owner_user_id = ? OR ma.mechanic_user_id = ?) LIMIT 1`,
+    [id, auth.userId, auth.userId, auth.userId],
   );
   return rows[0];
+}
+
+/** Progress notes, newest first. */
+async function repairUpdatesFor(conn, bookingId) {
+  const [rows] = await conn.query(
+    `SELECT r.id, r.status, r.message, r.progress_percent, r.created_at, u.full_name AS updated_by, u.role AS updated_by_role
+       FROM repair_updates r LEFT JOIN users u ON u.id = r.updated_by_user_id
+      WHERE r.booking_id = ? ORDER BY r.id DESC`,
+    [bookingId],
+  );
+  return rows;
 }
 
 async function historyFor(conn, bookingId) {
@@ -377,9 +445,12 @@ router.post('/', requireRole('customer'), async (req, res) => {
   }
 });
 
-// GET /api/bookings   (customer: their bookings; garage owner: their garage's bookings)
-router.get('/', requireRole('customer', 'garage_owner'), async (req, res) => {
-  const column = req.auth.role === 'customer' ? 'b.customer_user_id' : 'g.owner_user_id';
+// GET /api/bookings   (customer: their bookings; garage owner: their garage's
+// bookings; mechanic: the jobs assigned to them)
+router.get('/', requireRole('customer', 'garage_owner', 'mechanic'), async (req, res) => {
+  const column = { customer: 'b.customer_user_id', garage_owner: 'g.owner_user_id', mechanic: 'ma.mechanic_user_id' }[
+    req.auth.role
+  ];
   const [rows] = await getPool().query(
     `${SELECT_BOOKING} WHERE ${column} = ? ORDER BY b.scheduled_start DESC LIMIT 200`,
     [req.auth.userId],
@@ -423,6 +494,13 @@ router.post('/:id/status', async (req, res) => {
       'INSERT INTO booking_status_history (booking_id, changed_by_user_id, old_status, new_status, note) VALUES (?, ?, ?, ?, ?)',
       [row.id, req.auth.userId, row.status, status, note],
     );
+    // Finishing the work closes the mechanic's assignment.
+    if (status === 'completed') {
+      await conn.query(
+        "UPDATE mechanic_assignments SET status = 'completed', completed_at = NOW() WHERE booking_id = ? AND status = 'accepted'",
+        [row.id],
+      );
+    }
     // A cancelled job's unanswered quotation can no longer be approved.
     if (status === 'cancelled') {
       await conn.query("UPDATE quotations SET status = 'expired' WHERE booking_id = ? AND status = 'sent'", [row.id]);
@@ -467,8 +545,10 @@ async function withLockedBooking(req, res, work) {
       return res.status(failure[0]).json(failure[1]);
     }
     await conn.commit();
+    // null when the change took the booking out of the user's view
+    // (a mechanic who declined the job).
     const updated = await findVisible(conn, row.id, req.auth);
-    return res.json({ booking: await detailed(conn, updated, req.auth) });
+    return res.json({ booking: updated ? await detailed(conn, updated, req.auth) : null });
   } catch (err) {
     await conn.rollback();
     throw err;
@@ -484,18 +564,18 @@ async function addHistory(conn, bookingId, userId, oldStatus, newStatus, note) {
   );
 }
 
-const isGarageOf = (row, auth) => auth.role === 'garage_owner' && row.garage_owner_id === auth.userId;
-
-// PUT /api/bookings/:id/inspection   (garage owner, while the booking is in "inspection")
+// PUT /api/bookings/:id/inspection   (garage owner or the working mechanic, while in "inspection")
 // body: { summary, odometer_km, findings: [{ item_name, condition: good|attention|urgent, notes, recommended_action }] }
-router.put('/:id/inspection', requireRole('garage_owner'), async (req, res) => {
+router.put('/:id/inspection', requireRole('garage_owner', 'mechanic'), async (req, res) => {
   const { errors, value } = validateInspection(req.body || {});
   if (Object.keys(errors).length) {
     return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
   }
 
   return withLockedBooking(req, res, async (conn, row) => {
-    if (!isGarageOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    if (!isGarageOf(row, req.auth) && !isWorkingMechanic(row, req.auth)) {
+      return [403, { message: 'Accept the job before writing the inspection report.' }];
+    }
     if (row.status !== 'inspection') {
       return [409, { message: 'Start the inspection first. The report can be edited while the booking is in inspection.' }];
     }
@@ -639,6 +719,99 @@ router.post('/:id/quotations/:quotationId/respond', requireRole('customer'), asy
       reject: `Quotation v${q.version} declined`,
     }[action];
     await addHistory(conn, row.id, req.auth.userId, row.status, bookingStatus, note ? `${label}: ${note}` : label);
+    return null;
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Mechanic assignment & repair tracking
+// ---------------------------------------------------------------------------
+
+// POST /api/bookings/:id/assignment   (garage owner)   body: { mechanic_user_id, note }
+// Assigns the job, or hands it to another mechanic (the old assignment is kept as "removed").
+router.post('/:id/assignment', requireRole('garage_owner'), async (req, res) => {
+  const mechanicId = Number((req.body || {}).mechanic_user_id);
+  const note = String((req.body || {}).note || '').trim().slice(0, 500) || null;
+  if (!mechanicId) {
+    return res.status(400).json({ message: 'Choose a mechanic.', errors: { mechanic_user_id: 'Choose a mechanic.' } });
+  }
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!isGarageOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    if (!ASSIGNABLE.includes(row.status)) {
+      return [409, { message: `A mechanic can't be assigned while the booking is ${row.status.replace(/_/g, ' ')}.` }];
+    }
+    const [staff] = await conn.query(
+      `SELECT u.id, u.full_name FROM garage_mechanics gm JOIN users u ON u.id = gm.mechanic_user_id
+        WHERE gm.garage_id = ? AND gm.mechanic_user_id = ? AND gm.is_active = 1 AND u.is_active = 1`,
+      [row.garage_id, mechanicId],
+    );
+    if (!staff.length) return [400, { message: 'Choose one of your active mechanics.', errors: { mechanic_user_id: 'Not one of your active mechanics.' } }];
+    if (row.mechanic_id === mechanicId && ['assigned', 'accepted'].includes(row.assignment_status)) {
+      return [409, { message: `${staff[0].full_name} is already on this job.` }];
+    }
+
+    const previous = row.mechanic_id && ['assigned', 'accepted'].includes(row.assignment_status) ? row.mechanic_name : null;
+    await conn.query(
+      "UPDATE mechanic_assignments SET status = 'removed' WHERE booking_id = ? AND status IN ('assigned', 'accepted')",
+      [row.id],
+    );
+    await conn.query(
+      'INSERT INTO mechanic_assignments (booking_id, mechanic_user_id, assigned_by_user_id, note) VALUES (?, ?, ?, ?)',
+      [row.id, mechanicId, req.auth.userId, note],
+    );
+    const label = previous ? `Job moved from ${previous} to ${staff[0].full_name}` : `Assigned to ${staff[0].full_name}`;
+    await addHistory(conn, row.id, req.auth.userId, row.status, row.status, note ? `${label}: ${note}` : label);
+    return null;
+  });
+});
+
+// POST /api/bookings/:id/assignment/respond   (the assigned mechanic)
+// body: { action: accept | decline, note }   (note required to decline)
+router.post('/:id/assignment/respond', requireRole('mechanic'), async (req, res) => {
+  const action = String((req.body || {}).action || '');
+  const note = String((req.body || {}).note || '').trim().slice(0, 500) || null;
+  if (!['accept', 'decline'].includes(action)) {
+    return res.status(400).json({ message: 'Choose accept or decline.' });
+  }
+  if (action === 'decline' && !note) {
+    return res.status(400).json({ message: 'Tell the garage why.', errors: { note: 'Give a reason.' } });
+  }
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (row.mechanic_id !== req.auth.userId) return [404, { message: 'Booking not found.' }];
+    if (row.assignment_status !== 'assigned' || !ASSIGNABLE.includes(row.status)) {
+      return [409, { message: 'This job has already been answered.' }];
+    }
+    await conn.query(
+      'UPDATE mechanic_assignments SET status = ?, response_note = ?, responded_at = NOW() WHERE id = ?',
+      [action === 'accept' ? 'accepted' : 'declined', note, row.assignment_id],
+    );
+    const label = action === 'accept' ? `${row.mechanic_name} accepted the job` : `${row.mechanic_name} declined the job`;
+    await addHistory(conn, row.id, req.auth.userId, row.status, row.status, note ? `${label}: ${note}` : label);
+    return null;
+  });
+});
+
+// POST /api/bookings/:id/updates   (garage owner or the working mechanic)
+// body: { message, progress_percent }
+router.post('/:id/updates', requireRole('garage_owner', 'mechanic'), async (req, res) => {
+  const { errors, value } = validateRepairUpdate(req.body || {});
+  if (Object.keys(errors).length) {
+    return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+  }
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!UPDATABLE.includes(row.status)) {
+      return [409, { message: 'Progress can be posted once the quotation is approved and until the work is completed.' }];
+    }
+    if (!isGarageOf(row, req.auth) && !isWorkingMechanic(row, req.auth)) {
+      return [403, { message: 'Only the garage or the mechanic on this job can post updates.' }];
+    }
+    await conn.query(
+      'INSERT INTO repair_updates (booking_id, updated_by_user_id, status, message, progress_percent) VALUES (?, ?, ?, ?, ?)',
+      [row.id, req.auth.userId, row.status, value.message, value.progress],
+    );
     return null;
   });
 });

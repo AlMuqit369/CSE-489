@@ -5,8 +5,8 @@ Project smart_vehicle_service {
 
   IMPLEMENTED (matches backend/sql/schema.sql): users, vehicles, garages, services, garage_services,
   bookings, booking_status_history, audit_logs, inspections, inspection_findings, quotations,
-  quotation_items.
-  PLANNED (not built yet): mechanic_assignments, repair_updates, invoices, invoice_items, payments, reviews, service_history,
+  quotation_items, garage_mechanics, mechanic_assignments, repair_updates.
+  PLANNED (not built yet): invoices, invoice_items, payments, reviews, service_history,
   maintenance_reminders, inventory_parts, inventory_transactions.
   '''
 }
@@ -102,6 +102,7 @@ Enum assignment_status {
   accepted
   declined
   completed
+  removed [note: 'the owner moved the job to another mechanic']
 }
 
 Enum reminder_status {
@@ -368,6 +369,58 @@ Table quotation_items {
   }
 }
 
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Mechanic assignment & repair tracking
+// ---------------------------------------------------------------------------
+
+Table garage_mechanics {
+  id int [pk, increment]
+  garage_id int [not null]
+  mechanic_user_id int [not null, unique, note: 'a mechanic works for one garage']
+  specialty varchar(100)
+  is_active boolean [not null, default: true]
+  added_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (garage_id, is_active) [name: 'idx_garage_mechanics_garage']
+  }
+}
+
+Table mechanic_assignments {
+  id int [pk, increment]
+  booking_id int [not null]
+  mechanic_user_id int [not null]
+  assigned_by_user_id int
+  status assignment_status [not null, default: 'assigned']
+  note varchar(500) [note: 'from the owner']
+  response_note varchar(500) [note: 'why the mechanic declined']
+  assigned_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  responded_at datetime
+  completed_at datetime
+
+  Note: 'Full history is kept; the current one is the newest assigned/accepted/completed row.'
+
+  Indexes {
+    (booking_id, status) [name: 'idx_assign_booking']
+    (mechanic_user_id, status) [name: 'idx_assign_mechanic']
+  }
+}
+
+Table repair_updates {
+  id int [pk, increment]
+  booking_id int [not null]
+  updated_by_user_id int
+  status varchar(30) [not null, note: 'booking status when posted']
+  message varchar(1000) [not null]
+  progress_percent tinyint [note: '0-100, optional']
+  evidence_urls json [note: 'photos, once uploads are added']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (booking_id, created_at) [name: 'idx_updates_booking']
+  }
+}
+
 // Relationships of the implemented tables (with the ON DELETE rules used in MySQL)
 Ref fk_vehicles_owner: vehicles.owner_user_id > users.id [delete: cascade]
 Ref fk_garages_owner: garages.owner_user_id - users.id [delete: cascade]
@@ -388,34 +441,17 @@ Ref fk_quotations_booking: quotations.booking_id > bookings.id [delete: cascade]
 Ref fk_quotations_creator: quotations.created_by_user_id > users.id [delete: set null]
 Ref fk_quotations_responder: quotations.responded_by_user_id > users.id [delete: set null]
 Ref fk_items_quotation: quotation_items.quotation_id > quotations.id [delete: cascade]
+Ref fk_gm_garage: garage_mechanics.garage_id > garages.id [delete: cascade]
+Ref fk_gm_user: garage_mechanics.mechanic_user_id - users.id [delete: cascade]
+Ref fk_assign_booking: mechanic_assignments.booking_id > bookings.id [delete: cascade]
+Ref fk_assign_mechanic: mechanic_assignments.mechanic_user_id > users.id [delete: cascade]
+Ref fk_assign_by: mechanic_assignments.assigned_by_user_id > users.id [delete: set null]
+Ref fk_updates_booking: repair_updates.booking_id > bookings.id [delete: cascade]
+Ref fk_updates_user: repair_updates.updated_by_user_id > users.id [delete: set null]
 
 // ---------------------------------------------------------------------------
 // PLANNED (not implemented yet)
 // ---------------------------------------------------------------------------
-
-Table mechanic_assignments {
-  id int [pk, increment]
-  booking_id int [not null, ref: > bookings.id]
-  mechanic_user_id int [not null, ref: > users.id]
-  assigned_by_user_id int [not null, ref: > users.id]
-  status assignment_status [not null, default: 'assigned']
-  assigned_at datetime [not null]
-  completed_at datetime
-
-  Indexes {
-    (booking_id, mechanic_user_id) [unique]
-  }
-}
-
-Table repair_updates {
-  id int [pk, increment]
-  booking_id int [not null, ref: > bookings.id]
-  updated_by_user_id int [not null, ref: > users.id]
-  status booking_status [not null]
-  message text
-  evidence_urls json
-  created_at datetime [not null]
-}
 
 Table invoices {
   id int [pk, increment]

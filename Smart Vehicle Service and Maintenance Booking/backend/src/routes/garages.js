@@ -1,7 +1,8 @@
+const bcrypt = require('bcryptjs');
 const express = require('express');
 const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { validateGarage, validateGarageServices } = require('../validation');
+const { validateGarage, validateGarageServices, validateMechanic } = require('../validation');
 const { toGarage, servicesFor } = require('../garageData');
 const { logAction } = require('../audit');
 
@@ -139,6 +140,129 @@ router.put('/mine/services', requireRole('garage_owner'), async (req, res) => {
 // ---------------------------------------------------------------------------
 // Customers: find a garage
 // ---------------------------------------------------------------------------
+
+
+// ---------------------------------------------------------------------------
+// Garage owner: mechanics (staff accounts the owner creates)
+// ---------------------------------------------------------------------------
+
+// Jobs a mechanic is currently working on.
+const OPEN_ASSIGNMENT = ['assigned', 'accepted'];
+const ACTIVE_BOOKING = ['confirmed', 'inspection', 'quotation_pending', 'approved', 'in_progress'];
+
+async function listMechanics(db, garageId, onlyUserId = null) {
+  const [rows] = await db.query(
+    `SELECT u.id, u.full_name, u.email, u.phone, gm.specialty, gm.is_active, gm.added_at,
+            (SELECT COUNT(*) FROM mechanic_assignments ma JOIN bookings b ON b.id = ma.booking_id
+              WHERE ma.mechanic_user_id = u.id AND ma.status IN (?) AND b.status IN (?)) AS active_jobs,
+            (SELECT COUNT(*) FROM mechanic_assignments ma
+              WHERE ma.mechanic_user_id = u.id AND ma.status = 'completed') AS completed_jobs
+       FROM garage_mechanics gm JOIN users u ON u.id = gm.mechanic_user_id
+      WHERE gm.garage_id = ? ${onlyUserId ? 'AND u.id = ?' : ''}
+      ORDER BY gm.is_active DESC, u.full_name`,
+    [OPEN_ASSIGNMENT, ACTIVE_BOOKING, garageId, ...(onlyUserId ? [onlyUserId] : [])],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    full_name: r.full_name,
+    email: r.email,
+    phone: r.phone,
+    specialty: r.specialty,
+    is_active: Boolean(r.is_active),
+    added_at: r.added_at,
+    active_jobs: Number(r.active_jobs),
+    completed_jobs: Number(r.completed_jobs),
+  }));
+}
+
+// GET /api/garages/mine/mechanics
+router.get('/mine/mechanics', requireRole('garage_owner'), async (req, res) => {
+  const garage = await findGarageByOwner(req.auth.userId);
+  if (!garage) return res.json({ mechanics: [] });
+  return res.json({ mechanics: await listMechanics(getPool(), garage.id) });
+});
+
+// POST /api/garages/mine/mechanics   body: { full_name, email, phone, password, specialty }
+// Creates a mechanic account that signs in with this email/phone and password.
+router.post('/mine/mechanics', requireRole('garage_owner'), async (req, res) => {
+  const garage = await findGarageByOwner(req.auth.userId);
+  if (!garage) return res.status(409).json({ message: 'Create your garage profile first.' });
+
+  const { errors, value } = validateMechanic(req.body || {});
+  if (Object.keys(errors).length) {
+    return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+  }
+  const db = getPool();
+  const [existing] = await db.query('SELECT email, phone FROM users WHERE email = ? OR phone = ?', [value.email, value.phone]);
+  if (existing.length) {
+    const dup = {};
+    if (existing.some((u) => u.email === value.email)) dup.email = 'An account with this email already exists.';
+    if (existing.some((u) => u.phone === value.phone)) dup.phone = 'An account with this phone number already exists.';
+    return res.status(409).json({ message: 'That email or phone is already used by another account.', errors: dup });
+  }
+
+  const hash = await bcrypt.hash(value.password, 10);
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [user] = await conn.query(
+      "INSERT INTO users (full_name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, 'mechanic')",
+      [value.fullName, value.email, value.phone, hash],
+    );
+    await conn.query(
+      'INSERT INTO garage_mechanics (garage_id, mechanic_user_id, specialty) VALUES (?, ?, ?)',
+      [garage.id, user.insertId, value.specialty],
+    );
+    await conn.commit();
+    const [mechanic] = await listMechanics(conn, garage.id, user.insertId);
+    return res.status(201).json({ mechanic });
+  } catch (err) {
+    await conn.rollback();
+    if (err.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ message: 'That email or phone is already used by another account.' });
+    }
+    throw err;
+  } finally {
+    conn.release();
+  }
+});
+
+// PUT /api/garages/mine/mechanics/:userId   body: { is_active?, specialty? }
+// Removing a mechanic also stops them signing in. Their open jobs must be
+// reassigned first.
+router.put('/mine/mechanics/:userId', requireRole('garage_owner'), async (req, res) => {
+  const garage = await findGarageByOwner(req.auth.userId);
+  const db = getPool();
+  const userId = Number(req.params.userId);
+  const [current] = garage
+    ? await db.query('SELECT * FROM garage_mechanics WHERE garage_id = ? AND mechanic_user_id = ?', [garage.id, userId])
+    : [[]];
+  if (!current.length) return res.status(404).json({ message: 'Mechanic not found.' });
+
+  const body = req.body || {};
+  if (body.specialty !== undefined) {
+    const specialty = String(body.specialty || '').trim().replace(/\s+/g, ' ');
+    if (specialty.length > 100) {
+      return res.status(400).json({ message: 'Please fix the highlighted fields.', errors: { specialty: 'Keep the specialty under 100 characters.' } });
+    }
+    await db.query('UPDATE garage_mechanics SET specialty = ? WHERE id = ?', [specialty || null, current[0].id]);
+  }
+  if (body.is_active !== undefined) {
+    const active = Boolean(body.is_active);
+    if (!active) {
+      const [mine] = await listMechanics(db, garage.id, userId);
+      if (mine.active_jobs > 0) {
+        return res.status(409).json({
+          message: `Reassign their ${mine.active_jobs} open job${mine.active_jobs === 1 ? '' : 's'} first.`,
+        });
+      }
+    }
+    await db.query('UPDATE garage_mechanics SET is_active = ? WHERE id = ?', [active, current[0].id]);
+    await db.query("UPDATE users SET is_active = ? WHERE id = ? AND role = 'mechanic'", [active, userId]);
+  }
+  const [mechanic] = await listMechanics(db, garage.id, userId);
+  return res.json({ mechanic });
+});
 
 // GET /api/garages?search=brake&service_id=3
 router.get('/', async (req, res) => {

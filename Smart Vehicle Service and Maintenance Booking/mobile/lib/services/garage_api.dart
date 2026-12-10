@@ -1,4 +1,5 @@
 import '../models/garage.dart';
+import '../models/mechanic.dart';
 import 'api_client.dart';
 
 /// Garage endpoints for owners and customers. Tests swap in a fake.
@@ -10,6 +11,15 @@ abstract class GarageApi {
   Future<Garage?> myGarage();
   Future<Garage> saveMyGarage(GarageProfileInput input);
   Future<Garage> saveMyServices(List<OfferedService> services);
+
+  /// The garage's mechanics (active ones first).
+  Future<List<Mechanic>> mechanics();
+
+  /// Creates a mechanic account on the garage's staff.
+  Future<Mechanic> addMechanic(MechanicInput input);
+
+  /// Removes (isActive false) or brings back a mechanic, or edits their specialty.
+  Future<Mechanic> updateMechanic(int id, {bool? isActive, String? specialty});
 
   // Customer
   Future<List<Garage>> search({String query = '', int? serviceId});
@@ -47,6 +57,24 @@ class HttpGarageApi implements GarageApi {
         await _client.put('/garages/mine/services', {
           'services': services.map((s) => s.toJson()).toList(),
         }),
+      );
+
+  @override
+  Future<List<Mechanic>> mechanics() async {
+    final data = await _client.get('/garages/mine/mechanics');
+    return (data['mechanics'] as List).map((m) => Mechanic.fromJson(m as Map<String, dynamic>)).toList();
+  }
+
+  @override
+  Future<Mechanic> addMechanic(MechanicInput input) async => Mechanic.fromJson(
+      (await _client.post('/garages/mine/mechanics', input.toJson()))['mechanic'] as Map<String, dynamic>);
+
+  @override
+  Future<Mechanic> updateMechanic(int id, {bool? isActive, String? specialty}) async => Mechanic.fromJson(
+        (await _client.put('/garages/mine/mechanics/$id', {
+          'is_active': ?isActive,
+          'specialty': ?specialty,
+        }))['mechanic'] as Map<String, dynamic>,
       );
 
   @override

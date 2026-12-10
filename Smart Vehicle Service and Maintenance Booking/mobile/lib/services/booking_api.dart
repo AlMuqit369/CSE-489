@@ -18,6 +18,16 @@ abstract class BookingApi {
 
   /// Customer: approves, asks for changes to, or declines a quotation.
   Future<Booking> respondToQuotation(int bookingId, int quotationId, QuotationAnswer answer, {String? note});
+
+  /// Garage owner: gives the job to one of their mechanics (or moves it to another).
+  Future<Booking> assignMechanic(int bookingId, int mechanicId, {String? note});
+
+  /// Mechanic: accepts or declines a job. Returns null after declining
+  /// (the job is no longer theirs to see).
+  Future<Booking?> respondToAssignment(int bookingId, {required bool accept, String? note});
+
+  /// Garage owner or the working mechanic: posts a progress note.
+  Future<Booking> postRepairUpdate(int bookingId, String message, {int? progressPercent});
 }
 
 class HttpBookingApi implements BookingApi {
@@ -73,4 +83,21 @@ class HttpBookingApi implements BookingApi {
         '/bookings/$bookingId/quotations/$quotationId/respond',
         {'action': answer.apiValue, 'note': note ?? ''},
       ));
+
+  @override
+  Future<Booking> assignMechanic(int bookingId, int mechanicId, {String? note}) async => _booking(
+      await _client.post('/bookings/$bookingId/assignment', {'mechanic_user_id': mechanicId, 'note': note ?? ''}));
+
+  @override
+  Future<Booking?> respondToAssignment(int bookingId, {required bool accept, String? note}) async {
+    final data = await _client.post('/bookings/$bookingId/assignment/respond', {
+      'action': accept ? 'accept' : 'decline',
+      'note': note ?? '',
+    });
+    return data['booking'] == null ? null : _booking(data);
+  }
+
+  @override
+  Future<Booking> postRepairUpdate(int bookingId, String message, {int? progressPercent}) async => _booking(
+      await _client.post('/bookings/$bookingId/updates', {'message': message, 'progress_percent': progressPercent}));
 }

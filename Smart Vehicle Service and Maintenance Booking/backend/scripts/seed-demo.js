@@ -8,10 +8,12 @@
  *   Garage owner  : garage@demo.test     / 01811111111
  *   Garage owner  : garage2@demo.test    / 01822222222  (garage waiting for verification)
  *   Admin         : admin@demo.test      / 01911111111
+ *   Mechanic      : mechanic@demo.test   / 01611111111  (works at Greenline Auto Care)
  *
  * Also adds a verified garage "Greenline Auto Care" with 4 priced services
  * and one vehicle for the customer, so booking can be tried straight away,
- * and a pending garage "Metro Motor Works" for the admin to verify.
+ * a pending garage "Metro Motor Works" for the admin to verify, and a mechanic
+ * on Greenline's staff for jobs to be assigned to.
  */
 const bcrypt = require('bcryptjs');
 const { initDatabase } = require('../src/db');
@@ -23,6 +25,7 @@ const USERS = [
   { key: 'owner', full_name: 'Demo Garage Owner', email: 'garage@demo.test', phone: '01811111111', role: 'garage_owner' },
   { key: 'owner2', full_name: 'Second Garage Owner', email: 'garage2@demo.test', phone: '01822222222', role: 'garage_owner' },
   { key: 'admin', full_name: 'Demo Admin', email: 'admin@demo.test', phone: '01911111111', role: 'admin' },
+  { key: 'mechanic', full_name: 'Rafiq Hasan', email: 'mechanic@demo.test', phone: '01611111111', role: 'mechanic' },
 ];
 
 // [service name, starting price BDT, minutes]
@@ -69,6 +72,13 @@ async function main() {
       [garage.id, price, minutes, name],
     );
   }
+
+  await db.query(
+    `INSERT INTO garage_mechanics (garage_id, mechanic_user_id, specialty, is_active)
+     VALUES (?, ?, 'Brakes & suspension', TRUE)
+     ON DUPLICATE KEY UPDATE garage_id = VALUES(garage_id), is_active = TRUE`,
+    [garage.id, ids.mechanic],
+  );
 
   // A second garage that is still waiting for an admin. Running the seed again
   // does not reset its status, so a verification done in the app is kept.

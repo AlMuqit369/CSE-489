@@ -219,6 +219,60 @@ CREATE TABLE IF NOT EXISTS quotation_items (
   CONSTRAINT fk_items_quotation FOREIGN KEY (quotation_id) REFERENCES quotations (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Feature: Mechanic assignment & repair tracking -----------------------------
+
+-- Mechanics work for one garage. The garage owner creates their accounts.
+CREATE TABLE IF NOT EXISTS garage_mechanics (
+  id               INT          NOT NULL AUTO_INCREMENT,
+  garage_id        INT          NOT NULL,
+  mechanic_user_id INT          NOT NULL,
+  specialty        VARCHAR(100) NULL,
+  is_active        TINYINT(1)   NOT NULL DEFAULT 1,
+  added_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_garage_mechanics_user (mechanic_user_id),
+  KEY idx_garage_mechanics_garage (garage_id, is_active),
+  CONSTRAINT fk_gm_garage FOREIGN KEY (garage_id) REFERENCES garages (id) ON DELETE CASCADE,
+  CONSTRAINT fk_gm_user FOREIGN KEY (mechanic_user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Who works on a booking. History is kept: a reassigned job keeps the old row
+-- as "removed", a refused one as "declined".
+CREATE TABLE IF NOT EXISTS mechanic_assignments (
+  id                  INT          NOT NULL AUTO_INCREMENT,
+  booking_id          INT          NOT NULL,
+  mechanic_user_id    INT          NOT NULL,
+  assigned_by_user_id INT          NULL,
+  status              ENUM('assigned', 'accepted', 'declined', 'completed', 'removed') NOT NULL DEFAULT 'assigned',
+  note                VARCHAR(500) NULL,
+  response_note       VARCHAR(500) NULL,
+  assigned_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  responded_at        DATETIME     NULL,
+  completed_at        DATETIME     NULL,
+  PRIMARY KEY (id),
+  KEY idx_assign_booking (booking_id, status),
+  KEY idx_assign_mechanic (mechanic_user_id, status),
+  CONSTRAINT fk_assign_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE CASCADE,
+  CONSTRAINT fk_assign_mechanic FOREIGN KEY (mechanic_user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_assign_by FOREIGN KEY (assigned_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Progress notes the customer can follow while the car is being repaired.
+CREATE TABLE IF NOT EXISTS repair_updates (
+  id                 INT           NOT NULL AUTO_INCREMENT,
+  booking_id         INT           NOT NULL,
+  updated_by_user_id INT           NULL,
+  status             VARCHAR(30)   NOT NULL, -- booking status when posted
+  message            VARCHAR(1000) NOT NULL,
+  progress_percent   TINYINT       NULL,
+  evidence_urls      JSON          NULL, -- photos, once uploads are added
+  created_at         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_updates_booking (booking_id, created_at),
+  CONSTRAINT fk_updates_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE CASCADE,
+  CONSTRAINT fk_updates_user FOREIGN KEY (updated_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Feature: Admin panel ------------------------------------------------------
 
 -- Every admin action (verify a garage, deactivate a user, edit the service

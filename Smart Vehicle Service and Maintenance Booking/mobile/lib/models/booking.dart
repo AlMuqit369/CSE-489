@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'mechanic.dart';
 import 'quotation.dart';
 import 'vehicle.dart';
 
@@ -12,8 +13,9 @@ enum BookingStatus {
       AppColors.accent, Icons.request_quote),
   approved('approved', 'Approved', 'Quotation approved, repair can start', AppColors.primary, Icons.thumb_up_alt_outlined),
   inProgress('in_progress', 'In progress', 'Service in progress', Color(0xFF2D6CDF), Icons.build_circle_outlined),
-  completed('completed', 'Completed', 'Service completed', Color(0xFF2E7D32), Icons.check_circle_outline),
-  readyForPickup('ready_for_pickup', 'Ready for pickup', 'Vehicle ready for pickup', Color(0xFF2E7D32), Icons.local_parking),
+  completed('completed', 'Completed', 'Repair work completed', Color(0xFF2E7D32), Icons.check_circle_outline),
+  readyForPickup('ready_for_pickup', 'Ready for pickup', 'The vehicle is ready to collect', Color(0xFF2E7D32),
+      Icons.local_parking),
   delivered('delivered', 'Delivered', 'Vehicle delivered', Color(0xFF2E7D32), Icons.done_all),
   rejected('rejected', 'Rejected', 'Garage could not take this booking', AppColors.error, Icons.block),
   cancelled('cancelled', 'Cancelled', 'Booking cancelled', AppColors.muted, Icons.cancel_outlined);
@@ -26,8 +28,9 @@ enum BookingStatus {
   final Color color;
   final IconData icon;
 
-  /// Still on the schedule (not finished, rejected or cancelled).
-  bool get isActive => !const {completed, delivered, rejected, cancelled}.contains(this);
+  /// Not finished yet: a completed repair stays active until the vehicle is
+  /// handed back (delivered), rejected or cancelled.
+  bool get isActive => !const {delivered, rejected, cancelled}.contains(this);
 
   static BookingStatus fromApi(String? v) =>
       BookingStatus.values.firstWhere((s) => s.apiValue == v, orElse: () => BookingStatus.pending);
@@ -39,7 +42,9 @@ String actionLabel(BookingStatus target) => switch (target) {
       BookingStatus.inspection => 'Start inspection',
       BookingStatus.rejected => 'Reject',
       BookingStatus.inProgress => 'Start service',
-      BookingStatus.completed => 'Mark completed',
+      BookingStatus.completed => 'Mark work completed',
+      BookingStatus.readyForPickup => 'Ready for pickup',
+      BookingStatus.delivered => 'Mark delivered',
       BookingStatus.cancelled => 'Cancel booking',
       _ => target.label,
     };
@@ -96,6 +101,12 @@ class Booking {
     this.canEditInspection = false,
     this.canSendQuotation = false,
     this.respondableQuotationId,
+    this.mechanic,
+    this.progressPercent,
+    this.repairUpdates = const [],
+    this.canAssignMechanic = false,
+    this.canRespondAssignment = false,
+    this.canPostUpdate = false,
   });
 
   final int id;
@@ -136,6 +147,20 @@ class Booking {
 
   /// Set when the signed-in customer can approve, revise or decline this quotation.
   final int? respondableQuotationId;
+
+  /// The mechanic on the job (null if none, or they declined).
+  final BookingMechanic? mechanic;
+
+  /// Latest progress percentage the garage posted.
+  final int? progressPercent;
+
+  /// Progress notes, newest first (details endpoint only).
+  final List<RepairUpdate> repairUpdates;
+  final bool canAssignMechanic;
+
+  /// The signed-in mechanic was given this job and hasn't answered yet.
+  final bool canRespondAssignment;
+  final bool canPostUpdate;
 
   Quotation? get latestQuotation => quotations.isEmpty ? null : quotations.first;
 
@@ -185,6 +210,14 @@ class Booking {
       canEditInspection: json['can_edit_inspection'] as bool? ?? false,
       canSendQuotation: json['can_send_quotation'] as bool? ?? false,
       respondableQuotationId: (json['respondable_quotation_id'] as num?)?.toInt(),
+      mechanic: json['mechanic'] == null ? null : BookingMechanic.fromJson(json['mechanic'] as Map<String, dynamic>),
+      progressPercent: (json['progress_percent'] as num?)?.toInt(),
+      repairUpdates: (json['repair_updates'] as List? ?? const [])
+          .map((u) => RepairUpdate.fromJson(u as Map<String, dynamic>))
+          .toList(),
+      canAssignMechanic: json['can_assign_mechanic'] as bool? ?? false,
+      canRespondAssignment: json['can_respond_assignment'] as bool? ?? false,
+      canPostUpdate: json['can_post_update'] as bool? ?? false,
     );
   }
 }

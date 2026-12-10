@@ -23,6 +23,7 @@ class _Tab {
 /// Bottom-navigation shell shown after sign-in. Tabs depend on the role:
 /// * Customer: Home, Garages, Bookings, Vehicles
 /// * Garage owner: Home, Bookings, My garage
+/// * Mechanic: Home, Jobs
 /// * Admin: Home (overview), Garages (verification), Users, Services
 class MainShell extends StatefulWidget {
   const MainShell({super.key, required this.user});
@@ -56,6 +57,10 @@ class _MainShellState extends State<MainShell> {
           const _Tab('My garage', Icons.storefront_outlined, Icons.storefront, MyGarageScreen(),
               HomeShortcut.myGarage),
         ],
+      UserRole.mechanic => [
+          _Tab('Home', Icons.home_outlined, Icons.home, home),
+          _Tab('Jobs', Icons.build_outlined, Icons.build, bookings, HomeShortcut.bookings),
+        ],
       UserRole.admin => [
           _Tab('Home', Icons.dashboard_outlined, Icons.dashboard, home),
           const _Tab('Garages', Icons.storefront_outlined, Icons.storefront, AdminGaragesScreen(),
@@ -63,7 +68,6 @@ class _MainShellState extends State<MainShell> {
           const _Tab('Users', Icons.people_outline, Icons.people, AdminUsersScreen()),
           const _Tab('Services', Icons.build_outlined, Icons.build, AdminServicesScreen()),
         ],
-      _ => [_Tab('Home', Icons.home_outlined, Icons.home, home)],
     };
   }
 

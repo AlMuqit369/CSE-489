@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/app_user.dart';
 import '../../models/booking.dart';
+import '../../models/mechanic.dart';
 import '../../models/quotation.dart';
 import '../../services/api_client.dart';
 import '../../state/auth_controller.dart';
@@ -14,6 +15,7 @@ import '../../widgets/reason_dialog.dart';
 import 'inspection_form_screen.dart';
 import 'quotation_builder_screen.dart';
 import 'quotation_widgets.dart';
+import 'repair_widgets.dart';
 
 /// Asks for an optional reason. Owns its text controller so it is disposed
 /// only after the dialog's closing animation has finished.
@@ -183,6 +185,79 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     }
   }
 
+  /// Garage owner: give the job to a mechanic, or move it to another one.
+  Future<void> _assign(Booking b) async {
+    final current = b.mechanic?.status == AssignmentStatus.completed ? null : b.mechanic?.id;
+    final picked = await pickMechanic(context, currentId: current);
+    if (picked == null || !mounted) return;
+    await _run(
+      () => context.read<BookingsController>().assignMechanic(b.id, picked.$1, note: picked.$2.isEmpty ? null : picked.$2),
+      (updated) => 'Job assigned to ${updated.mechanic?.fullName ?? 'the mechanic'}',
+    );
+  }
+
+  /// Mechanic: accept the job, or decline it with a reason.
+  Future<void> _respondToJob(Booking b, {required bool accept}) async {
+    String? note;
+    if (!accept) {
+      note = await askForReason(
+        context,
+        title: 'Decline this job?',
+        message: 'The garage will give it to another mechanic.',
+        confirmLabel: 'Decline job',
+        reasonLabel: 'Reason for the garage',
+        reasonHint: 'e.g. On leave that day',
+        requiredMessage: 'Tell the garage why.',
+      );
+      if (note == null || !mounted) return;
+    }
+    setState(() => _busy = true);
+    try {
+      final updated = await context.read<BookingsController>().respondToAssignment(b.id, accept: accept, note: note);
+      if (!mounted) return;
+      if (updated == null) {
+        // Declined: the job is no longer this mechanic's.
+        showSnack(context, 'Job declined');
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(() => _booking = updated);
+      showSnack(context, 'Job accepted');
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showSnack(context, e.message);
+      _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _postUpdate(Booking b) async {
+    final result = await askRepairUpdate(context, currentProgress: b.progressPercent);
+    if (result == null || !mounted) return;
+    await _run(
+      () => context.read<BookingsController>().postRepairUpdate(b.id, result.$1, progressPercent: result.$2),
+      (_) => 'Update posted',
+    );
+  }
+
+  /// Runs a booking change, shows the result or the error.
+  Future<void> _run(Future<Booking> Function() action, String Function(Booking) done) async {
+    setState(() => _busy = true);
+    try {
+      final updated = await action();
+      if (!mounted) return;
+      setState(() => _booking = updated);
+      showSnack(context, done(updated));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showSnack(context, e.message);
+      _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<String?> _askReason(BookingStatus target) => showDialog<String>(
         context: context,
         builder: (_) => _ReasonDialog(isReject: target == BookingStatus.rejected),
@@ -191,7 +266,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final b = _booking;
-    final isOwner = context.select<AuthController, bool>((a) => a.user?.role == UserRole.garageOwner);
+    final role = context.select<AuthController, UserRole?>((a) => a.user?.role);
+    final isOwner = role == UserRole.garageOwner;
+    // Garage staff (owner or mechanic) see the customer rather than the garage.
+    final isStaff = isOwner || role == UserRole.mechanic;
 
     return Scaffold(
       appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Booking details')),
@@ -222,11 +300,13 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                         ],
                       ),
                     ),
-                  _header(b, isOwner),
+                  _header(b, role),
                   const SizedBox(height: 16),
-                  _details(b, isOwner),
-                  ..._inspectionSection(b, isOwner),
-                  ..._quotationSection(b, isOwner),
+                  _details(b, isStaff),
+                  ..._mechanicSection(b, role),
+                  ..._inspectionSection(b, role),
+                  ..._quotationSection(b, isStaff),
+                  ..._progressSection(b),
                   if (b.nextStatuses.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     _actions(b),
@@ -246,7 +326,119 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     child: Text(text, style: Theme.of(context).textTheme.titleMedium),
   );
 
-  List<Widget> _inspectionSection(Booking b, bool isOwner) {
+  List<Widget> _mechanicSection(Booking b, UserRole? role) {
+    final m = b.mechanic;
+    if (role == UserRole.mechanic) {
+      if (!b.canRespondAssignment) return const [];
+      return [
+        _sectionTitle('New job'),
+        const AppCard(
+          child: Text(
+            'The garage gave you this job. Accept it to start the inspection and post progress for the customer.',
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                key: const Key('job-decline'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.error,
+                  side: const BorderSide(color: AppColors.error),
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                onPressed: _busy ? null : () => _respondToJob(b, accept: false),
+                child: const Text('Decline'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                key: const Key('job-accept'),
+                onPressed: _busy ? null : () => _respondToJob(b, accept: true),
+                child: const Text('Accept job'),
+              ),
+            ),
+          ],
+        ),
+      ];
+    }
+    if (role == UserRole.customer) {
+      // Customers meet the mechanic once they have taken the job.
+      if (m == null || m.status == AssignmentStatus.assigned) return const [];
+      return [
+        _sectionTitle('Your mechanic'),
+        AppCard(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: ListTile(
+            key: const Key('booking-mechanic'),
+            leading: const Icon(Icons.engineering_outlined, color: AppColors.primary),
+            title: Text(m.fullName),
+            subtitle: const Text('Working on your vehicle'),
+          ),
+        ),
+      ];
+    }
+    if (m == null && !b.canAssignMechanic) return const [];
+    return [
+      _sectionTitle('Mechanic'),
+      AppCard(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: ListTile(
+          key: const Key('booking-mechanic'),
+          leading: const Icon(Icons.engineering_outlined, color: AppColors.primary),
+          title: Text(m?.fullName ?? 'No mechanic yet'),
+          subtitle: Text(m == null
+              ? 'Give this job to one of your mechanics.'
+              : switch (m.status) {
+                  AssignmentStatus.assigned => 'Waiting for them to accept',
+                  AssignmentStatus.accepted => 'Working on this job',
+                  _ => m.status.label,
+                }),
+          trailing: m == null ? null : StatusPill(label: m.status.label, color: m.status.color),
+        ),
+      ),
+      if (b.canAssignMechanic)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: OutlinedButton.icon(
+            key: const Key('mechanic-assign'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: _busy ? null : () => _assign(b),
+            icon: Icon(m == null ? Icons.person_add_alt_1 : Icons.swap_horiz),
+            label: Text(m == null ? 'Assign mechanic' : 'Change mechanic'),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _progressSection(Booking b) {
+    final started = const {
+      BookingStatus.inProgress,
+      BookingStatus.completed,
+      BookingStatus.readyForPickup,
+      BookingStatus.delivered,
+    }.contains(b.status);
+    if (b.repairUpdates.isEmpty && !b.canPostUpdate && !started) return const [];
+    return [
+      _sectionTitle('Repair progress'),
+      RepairProgressCard(booking: b),
+      if (b.canPostUpdate)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: OutlinedButton.icon(
+            key: const Key('update-post'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: _busy ? null : () => _postUpdate(b),
+            icon: const Icon(Icons.add_comment_outlined),
+            label: const Text('Post progress update'),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _inspectionSection(Booking b, UserRole? role) {
     final report = b.inspection;
     if (report == null && !b.canEditInspection) return const [];
     return [
@@ -254,10 +446,12 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       if (report != null)
         InspectionCard(inspection: report)
       else
-        const AppCard(
+        AppCard(
           child: Text(
-            'Inspect the vehicle, then write what you found. The customer sees the report with your quotation.',
-            style: TextStyle(color: AppColors.muted),
+            role == UserRole.mechanic
+                ? 'Inspect the vehicle, then write what you found. The garage prices the repair from your report.'
+                : 'Inspect the vehicle, then write what you found. The customer sees the report with your quotation.',
+            style: const TextStyle(color: AppColors.muted),
           ),
         ),
       if (b.canEditInspection)
@@ -274,7 +468,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     ];
   }
 
-  List<Widget> _quotationSection(Booking b, bool isOwner) {
+  List<Widget> _quotationSection(Booking b, bool isStaff) {
     final latest = b.latestQuotation;
     if (latest == null && !b.canSendQuotation) return const [];
     final older = b.quotations.skip(1).toList();
@@ -292,7 +486,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
 
     return [
       _sectionTitle('Quotation'),
-      if (latest != null) QuotationCard(quotation: latest, forCustomer: !isOwner),
+      if (latest != null) QuotationCard(quotation: latest, forCustomer: !isStaff),
       if (latest == null)
         const AppCard(
           child: Text(
@@ -356,7 +550,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               for (final q in older)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: QuotationCard(quotation: q, forCustomer: !isOwner),
+                  child: QuotationCard(quotation: q, forCustomer: !isStaff),
                 ),
             ],
           ),
@@ -365,7 +559,21 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
   }
 
   /// What the header says under the time: tells each side what happens next.
-  String _statusLine(Booking b, bool isOwner) {
+  String _statusLine(Booking b, UserRole? role) {
+    final isOwner = role == UserRole.garageOwner;
+    if (role == UserRole.mechanic) {
+      if (b.canRespondAssignment) return 'Accept or decline this job';
+      return switch (b.status) {
+        BookingStatus.confirmed => 'Start the inspection when the vehicle arrives',
+        BookingStatus.inspection => b.inspection == null ? 'Write the inspection report' : 'Waiting for the quotation',
+        BookingStatus.quotationPending => 'Waiting for the customer to approve the price',
+        BookingStatus.approved => 'Price approved: start the repair',
+        BookingStatus.inProgress => 'Post progress, then mark the work completed',
+        _ => b.status.description,
+      };
+    }
+    if (isOwner && b.status == BookingStatus.confirmed && b.mechanic == null) return 'Assign a mechanic to this job';
+    if (isOwner && b.status == BookingStatus.completed) return 'Tell the customer the vehicle is ready';
     if (!isOwner && b.respondableQuotationId != null) return 'Review the quotation below and approve it';
     if (isOwner && b.status == BookingStatus.inspection && b.inspection == null) return 'Write the inspection report';
     if (isOwner && b.status == BookingStatus.inspection) return 'Send the quotation to the customer';
@@ -373,7 +581,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     return b.status.description;
   }
 
-  Widget _header(Booking b, bool isOwner) {
+  Widget _header(Booking b, UserRole? role) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -414,18 +622,18 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
             style: const TextStyle(color: Colors.white),
           ),
           const SizedBox(height: 4),
-          Text(_statusLine(b, isOwner), style: const TextStyle(color: Colors.white70)),
+          Text(_statusLine(b, role), style: const TextStyle(color: Colors.white70)),
         ],
       ),
     );
   }
 
-  Widget _details(Booking b, bool isOwner) {
+  Widget _details(Booking b, bool isStaff) {
     return AppCard(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         children: [
-          if (isOwner)
+          if (isStaff)
             ListTile(
               leading: const Icon(Icons.person_outline, color: AppColors.primary),
               title: Text(b.customerName),
@@ -468,7 +676,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               title: Text('${formatBdt(b.quotationTotal!)} quoted', key: const Key('booking-price')),
               subtitle: Text(
                 b.latestQuotation?.status == QuotationStatus.sent
-                    ? (isOwner ? 'Waiting for the customer to approve' : 'Waiting for your approval')
+                    ? (isStaff ? 'Waiting for the customer to approve' : 'Waiting for your approval')
                     : 'Approved quotation',
               ),
             )

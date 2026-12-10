@@ -8,8 +8,9 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'garage_profile_form_screen.dart';
 import 'garage_services_screen.dart';
+import 'mechanics_screen.dart';
 
-/// Garage owner tab: set up the garage profile and its service menu.
+/// Garage owner tab: set up the garage profile, its service menu and mechanics.
 class MyGarageScreen extends StatefulWidget {
   const MyGarageScreen({super.key});
 
@@ -135,6 +136,27 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
               child: Text(_statusNotice(g)),
             ),
           ],
+          const SizedBox(height: 12),
+          AppCard(
+            key: const Key('garage-mechanics'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MechanicsScreen())),
+            child: const Row(
+              children: [
+                Icon(Icons.engineering_outlined, color: AppColors.primary),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Mechanics', style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text('Add staff and give them jobs', style: TextStyle(color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: AppColors.muted),
+              ],
+            ),
+          ),
           const SizedBox(height: 24),
           Row(
             children: [

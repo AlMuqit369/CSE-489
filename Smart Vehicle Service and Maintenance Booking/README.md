@@ -100,6 +100,23 @@ Garage status rules: `pending → verified|rejected`, `verified → suspended`, 
 
 `GET /api/bookings/:id` now also returns `inspection`, `quotations` (newest first), `can_edit_inspection`, `can_send_quotation` and `respondable_quotation_id`.
 
+**Feature 7 – Mechanic assignment & repair tracking**
+- Garage owner: **My garage → Mechanics** lists the staff with their open and finished jobs. **Add mechanic** creates their sign-in (name, phone, email, password, specialty). The switch removes a mechanic (they can no longer sign in or get jobs) or brings them back; someone with open jobs must have them reassigned first.
+- On a booking (confirmed up to in progress) the owner taps **Assign mechanic**, picks one and can leave a note. **Change mechanic** moves the job; the old mechanic loses access. The booking list shows who is on each job.
+- Mechanic: signs in to **Home** and **Jobs** (*New / Working / Done*). A new job is **accepted**, or **declined** with a reason (the owner then picks someone else). After accepting they can start and write the inspection, start the repair once the customer approves the price, **post progress updates** (a note and a 0–100 % slider) and **mark the work completed**. Prices stay with the owner. Mechanics see the customer's name but not their phone number.
+- Customer: sees **Your mechanic** (name only) and the **Repair progress** bar with every update; the booking card shows "60% done".
+- After the work is completed the owner marks the car **Ready for pickup**, then **Delivered**. Jobs without a mechanic still work as before.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| GET/POST | `/api/garages/mine/mechanics` `{full_name, email, phone, password, specialty}` | garage owner |
+| PUT | `/api/garages/mine/mechanics/:userId` `{is_active, specialty}` | garage owner |
+| POST | `/api/bookings/:id/assignment` `{mechanic_user_id, note}` | garage owner |
+| POST | `/api/bookings/:id/assignment/respond` `{action: accept\|decline, note}` | the assigned mechanic |
+| POST | `/api/bookings/:id/updates` `{message, progress_percent}` | garage owner or the working mechanic |
+
+`GET /api/bookings` returns a mechanic's jobs; bookings now include `mechanic {id, full_name, assignment_status}` and `progress_percent`, and the details add `repair_updates`, `can_assign_mechanic`, `can_respond_assignment` and `can_post_update`. New status steps: mechanic `confirmed → inspection`, `approved → in_progress`, `in_progress → completed`; owner `completed → ready_for_pickup|delivered`, `ready_for_pickup → delivered`.
+
 ## 1. Start MySQL (XAMPP)
 
 1. Install XAMPP from https://www.apachefriends.org/download.html
@@ -129,7 +146,7 @@ Check it in a browser: http://localhost:3000/api/health → `{"status":"ok"}`.
 | GET    | `/api/auth/me`       | header `Authorization: Bearer <token>`                 |
 
 `role` is `customer` or `garage_owner`. Mechanic and admin accounts are not
-self-registered. Create an admin with:
+self-registered: garage owners add their mechanics in the app. Create an admin with:
 
 ```powershell
 cd backend
@@ -143,8 +160,8 @@ cd backend
 npm run seed:demo
 ```
 
-Creates a vehicle-owner account, two garage-owner accounts and an **admin**
-account. It also adds a **verified** garage with 4 priced services, a second
+Creates a vehicle-owner account, two garage-owner accounts, a **mechanic** on
+the verified garage's staff and an **admin** account. It also adds a **verified** garage with 4 priced services, a second
 garage that is **waiting for verification**, and one vehicle, so you can sign
 in and book, or review the garage as the admin, right away.
 The logins (email or phone + password) are listed at the top of

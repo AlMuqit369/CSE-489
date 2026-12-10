@@ -2,6 +2,7 @@ import 'package:smart_vehicle_service/models/admin.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/booking.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
+import 'package:smart_vehicle_service/models/mechanic.dart';
 import 'package:smart_vehicle_service/models/quotation.dart';
 import 'package:smart_vehicle_service/services/admin_api.dart';
 import 'package:smart_vehicle_service/services/booking_api.dart';
@@ -116,6 +117,54 @@ class FakeGarageApi implements GarageApi {
 
   @override
   Future<Garage> details(int id) async => others.firstWhere((g) => g.id == id);
+
+  /// The garage's staff. Rafiq has one open job.
+  List<Mechanic> staff = [
+    const Mechanic(id: 7, fullName: 'Rafiq Hasan', email: 'rafiq@example.com', phone: '01611111111',
+        specialty: 'Brakes & suspension', activeJobs: 1, completedJobs: 4),
+    const Mechanic(id: 8, fullName: 'Sumi Akter', email: 'sumi@example.com', phone: '01622222222'),
+  ];
+  int _nextMechanicId = 20;
+
+  @override
+  Future<List<Mechanic>> mechanics() async => List.of(staff);
+
+  @override
+  Future<Mechanic> addMechanic(MechanicInput input) async {
+    if (staff.any((m) => m.phone == input.phone.trim())) {
+      throw const ApiException('That email or phone is already used by another account.',
+          statusCode: 409, fieldErrors: {'phone': 'An account with this phone number already exists.'});
+    }
+    final m = Mechanic(
+      id: _nextMechanicId++,
+      fullName: input.fullName.trim(),
+      email: input.email.trim().toLowerCase(),
+      phone: input.phone.trim(),
+      specialty: (input.specialty ?? '').trim().isEmpty ? null : input.specialty!.trim(),
+    );
+    staff.add(m);
+    return m;
+  }
+
+  @override
+  Future<Mechanic> updateMechanic(int id, {bool? isActive, String? specialty}) async {
+    final i = staff.indexWhere((m) => m.id == id);
+    final m = staff[i];
+    if (isActive == false && m.activeJobs > 0) {
+      throw ApiException('Reassign their ${m.activeJobs} open job${m.activeJobs == 1 ? '' : 's'} first.',
+          statusCode: 409);
+    }
+    return staff[i] = Mechanic(
+      id: m.id,
+      fullName: m.fullName,
+      email: m.email,
+      phone: m.phone,
+      specialty: specialty ?? m.specialty,
+      isActive: isActive ?? m.isActive,
+      activeJobs: m.activeJobs,
+      completedJobs: m.completedJobs,
+    );
+  }
 }
 
 /// In-memory stand-in for /api/bookings. [role] decides which status
@@ -150,8 +199,28 @@ class FakeBookingApi implements BookingApi {
       BookingStatus.quotationPending: [BookingStatus.cancelled],
       BookingStatus.approved: [BookingStatus.inProgress, BookingStatus.cancelled],
       BookingStatus.inProgress: [BookingStatus.completed],
+      BookingStatus.completed: [BookingStatus.readyForPickup, BookingStatus.delivered],
+      BookingStatus.readyForPickup: [BookingStatus.delivered],
+    },
+    // Only once the mechanic has accepted the job.
+    'mechanic': {
+      BookingStatus.confirmed: [BookingStatus.inspection],
+      BookingStatus.approved: [BookingStatus.inProgress],
+      BookingStatus.inProgress: [BookingStatus.completed],
     },
   };
+
+  static const _assignable = [
+    BookingStatus.confirmed,
+    BookingStatus.inspection,
+    BookingStatus.quotationPending,
+    BookingStatus.approved,
+    BookingStatus.inProgress,
+  ];
+  static const _updatable = [BookingStatus.approved, BookingStatus.inProgress, BookingStatus.quotationPending];
+
+  /// Names of the garage's mechanics, by user id (matches [FakeGarageApi.staff]).
+  static const mechanicNames = {7: 'Rafiq Hasan', 8: 'Sumi Akter'};
 
   static const _quotable = [
     BookingStatus.inspection,
@@ -229,6 +298,9 @@ class FakeBookingApi implements BookingApi {
     Inspection? inspection,
     List<Quotation> quotations = const [],
     String role = 'customer',
+    BookingMechanic? mechanic,
+    List<RepairUpdate> repairUpdates = const [],
+    int? progressPercent,
   }) {
     final s = start ?? DateTime.now().add(const Duration(days: 2));
     final b = Booking(
@@ -250,8 +322,14 @@ class FakeBookingApi implements BookingApi {
       nextStatuses: next,
       history: [BookingHistoryEntry(newStatus: BookingStatus.pending, changedAt: DateTime(2026, 12, 1, 9))],
     );
-    return _rebuild(b, role, status, b.history, inspection, quotations, next: next);
+    return _rebuild(b, role, status, b.history, inspection, quotations,
+        next: next,
+        mechanic: mechanic,
+        repairUpdates: repairUpdates,
+        progressPercent: progressPercent);
   }
+
+  static const _keep = Object();
 
   Booking _with(
     Booking b,
@@ -259,7 +337,16 @@ class FakeBookingApi implements BookingApi {
     List<BookingHistoryEntry> history, {
     Inspection? inspection,
     List<Quotation>? quotations,
-  }) => _rebuild(b, role, status, history, inspection ?? b.inspection, quotations ?? b.quotations);
+    Object? mechanic = _keep,
+    List<RepairUpdate>? repairUpdates,
+  }) {
+    final updates = repairUpdates ?? b.repairUpdates;
+    final withPercent = updates.where((u) => u.progressPercent != null);
+    return _rebuild(b, role, status, history, inspection ?? b.inspection, quotations ?? b.quotations,
+        mechanic: identical(mechanic, _keep) ? b.mechanic : mechanic as BookingMechanic?,
+        repairUpdates: updates,
+        progressPercent: withPercent.isEmpty ? null : withPercent.first.progressPercent);
+  }
 
   /// Copies [b] with a new status, history, report and quotations, and works
   /// out the flags the API would send for [role].
@@ -271,8 +358,13 @@ class FakeBookingApi implements BookingApi {
     Inspection? inspection,
     List<Quotation> quotations, {
     List<BookingStatus>? next,
+    BookingMechanic? mechanic,
+    List<RepairUpdate> repairUpdates = const [],
+    int? progressPercent,
   }) {
     final owner = role == 'garage_owner';
+    final working = role == 'mechanic' && mechanic?.status == AssignmentStatus.accepted;
+    final mechanicRole = role == 'mechanic';
     final latest = quotations.isEmpty ? null : quotations.first;
     final priced = quotations.where((q) => q.status == QuotationStatus.sent || q.status == QuotationStatus.approved);
     return Booking(
@@ -290,19 +382,25 @@ class FakeBookingApi implements BookingApi {
       vehicleRegistration: b.vehicleRegistration,
       vehicleType: b.vehicleType,
       customerName: b.customerName,
-      customerPhone: b.customerPhone,
+      customerPhone: mechanicRole ? null : b.customerPhone, // the API hides it from mechanics
       issueDescription: b.issueDescription,
-      nextStatuses: next ?? _transitions[role]![status] ?? const [],
+      nextStatuses: next ?? (mechanicRole && !working ? const [] : _transitions[role]![status] ?? const []),
       history: history,
       inspection: inspection,
       quotations: quotations,
       quotationTotal: priced.isEmpty ? null : priced.first.grandTotal,
-      canEditInspection: owner && status == BookingStatus.inspection,
+      canEditInspection: (owner || working) && status == BookingStatus.inspection,
       canSendQuotation: owner && inspection != null && _quotable.contains(status),
       respondableQuotationId:
-          !owner && status == BookingStatus.quotationPending && latest?.status == QuotationStatus.sent
+          role == 'customer' && status == BookingStatus.quotationPending && latest?.status == QuotationStatus.sent
           ? latest!.id
           : null,
+      mechanic: mechanic,
+      repairUpdates: repairUpdates,
+      progressPercent: progressPercent,
+      canAssignMechanic: owner && _assignable.contains(status),
+      canRespondAssignment: mechanicRole && mechanic?.status == AssignmentStatus.assigned && _assignable.contains(status),
+      canPostUpdate: (owner || working) && _updatable.contains(status),
     );
   }
 
@@ -354,13 +452,22 @@ class FakeBookingApi implements BookingApi {
   Future<Booking> changeStatus(int id, BookingStatus status, {String? note}) async {
     final i = bookings.indexWhere((b) => b.id == id);
     final b = bookings[i];
-    if (!(_transitions[role]![b.status] ?? const []).contains(status)) {
+    if (!(_transitions[role]![b.status] ?? const []).contains(status) ||
+        role == 'mechanic' && b.mechanic?.status != AssignmentStatus.accepted) {
       throw const ApiException("This booking can't be changed right now.", statusCode: 409);
     }
-    final updated = _with(b, status, [
-      ...b.history,
-      BookingHistoryEntry(oldStatus: b.status, newStatus: status, note: note, changedAt: DateTime.now()),
-    ]);
+    final m = b.mechanic;
+    final updated = _with(
+      b,
+      status,
+      [
+        ...b.history,
+        BookingHistoryEntry(oldStatus: b.status, newStatus: status, note: note, changedAt: DateTime.now()),
+      ],
+      mechanic: status == BookingStatus.completed && m != null && m.status == AssignmentStatus.accepted
+          ? BookingMechanic(id: m.id, fullName: m.fullName, status: AssignmentStatus.completed)
+          : _keep,
+    );
     bookings[i] = updated;
     return updated;
   }
@@ -372,7 +479,7 @@ class FakeBookingApi implements BookingApi {
   Future<Booking> saveInspection(int bookingId, Inspection inspection) async {
     final i = bookings.indexWhere((b) => b.id == bookingId);
     final b = bookings[i];
-    if (role != 'garage_owner' || b.status != BookingStatus.inspection) {
+    if (!b.canEditInspection) {
       throw const ApiException('Start the inspection first.', statusCode: 409);
     }
     if (inspection.summary.trim().length < 5) {
@@ -387,7 +494,7 @@ class FakeBookingApi implements BookingApi {
       odometerKm: inspection.odometerKm,
       findings: inspection.findings,
       inspectedAt: DateTime.now(),
-      inspectedBy: 'Alex Morgan',
+      inspectedBy: role == 'mechanic' ? b.mechanic!.fullName : 'Alex Morgan',
     );
     final urgent = saved.count(FindingCondition.urgent);
     final updated = _with(b, b.status, [
@@ -499,6 +606,71 @@ class FakeBookingApi implements BookingApi {
     customerNote: customerNote ?? q.customerNote,
     sentAt: q.sentAt,
   );
+
+  /// Note the last progress update was posted with (for tests).
+  int? lastProgress;
+
+  @override
+  Future<Booking> assignMechanic(int bookingId, int mechanicId, {String? note}) async {
+    final i = bookings.indexWhere((b) => b.id == bookingId);
+    final b = bookings[i];
+    final name = mechanicNames[mechanicId];
+    if (role != 'garage_owner' || !b.canAssignMechanic) {
+      throw const ApiException("A mechanic can't be assigned right now.", statusCode: 409);
+    }
+    if (name == null) throw const ApiException('Choose one of your active mechanics.', statusCode: 400);
+    final previous = b.mechanic != null && b.mechanic!.status != AssignmentStatus.completed ? b.mechanic!.fullName : null;
+    final label = previous == null ? 'Assigned to $name' : 'Job moved from $previous to $name';
+    final updated = _with(
+      b,
+      b.status,
+      [...b.history, _entry(b.status, b.status, note == null ? label : '$label: $note')],
+      mechanic: BookingMechanic(id: mechanicId, fullName: name, status: AssignmentStatus.assigned),
+    );
+    bookings[i] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Booking?> respondToAssignment(int bookingId, {required bool accept, String? note}) async {
+    final i = bookings.indexWhere((b) => b.id == bookingId);
+    final b = bookings[i];
+    if (!b.canRespondAssignment) throw const ApiException('This job has already been answered.', statusCode: 409);
+    if (!accept && (note ?? '').trim().isEmpty) throw const ApiException('Tell the garage why.', statusCode: 400);
+    final m = b.mechanic!;
+    if (!accept) {
+      bookings.removeAt(i); // no longer this mechanic's job
+      return null;
+    }
+    final updated = _with(
+      b,
+      b.status,
+      [...b.history, _entry(b.status, b.status, '${m.fullName} accepted the job')],
+      mechanic: BookingMechanic(id: m.id, fullName: m.fullName, status: AssignmentStatus.accepted),
+    );
+    bookings[i] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Booking> postRepairUpdate(int bookingId, String message, {int? progressPercent}) async {
+    final i = bookings.indexWhere((b) => b.id == bookingId);
+    final b = bookings[i];
+    if (!b.canPostUpdate) {
+      throw const ApiException('Progress can be posted once the quotation is approved.', statusCode: 409);
+    }
+    lastProgress = progressPercent;
+    final update = RepairUpdate(
+      message: message,
+      progressPercent: progressPercent,
+      updatedBy: role == 'mechanic' ? b.mechanic?.fullName : 'Alex Morgan',
+      status: b.status,
+      createdAt: DateTime.now(),
+    );
+    final updated = _with(b, b.status, b.history, repairUpdates: [update, ...b.repairUpdates]);
+    bookings[i] = updated;
+    return updated;
+  }
 }
 
 /// In-memory stand-in for /api/admin, with the same status rules as the API.

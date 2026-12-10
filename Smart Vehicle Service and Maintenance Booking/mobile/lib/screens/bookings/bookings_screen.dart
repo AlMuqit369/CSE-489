@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/app_user.dart';
 import '../../models/booking.dart';
+import '../../models/mechanic.dart';
 import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
 import '../../theme/app_theme.dart';
@@ -12,6 +13,7 @@ import 'booking_details_screen.dart';
 /// Bookings tab.
 /// * Customer: Upcoming / History
 /// * Garage owner: Requests / Upcoming / History
+/// * Mechanic: New / Working / Done
 class BookingsScreen extends StatelessWidget {
   const BookingsScreen({super.key, this.onFindGarage});
 
@@ -20,30 +22,39 @@ class BookingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isOwner = context.select<AuthController, bool>((a) => a.user?.role == UserRole.garageOwner);
+    final role = context.select<AuthController, UserRole?>((a) => a.user?.role);
+    final isOwner = role == UserRole.garageOwner;
+    final isMechanic = role == UserRole.mechanic;
     final c = context.watch<BookingsController>();
 
-    final tabs = isOwner
-        ? [
-            ('Requests', c.pending, 'No new requests', 'New booking requests from customers appear here.'),
-            ('Upcoming', c.accepted, 'Nothing scheduled', 'Accepted bookings appear here.'),
-            ('History', c.history, 'No past bookings', null),
-          ]
-        : [
-            ('Upcoming', c.active, 'No upcoming bookings', 'Find a garage and book a service.'),
-            ('History', c.history, 'No past bookings', null),
-          ];
+    final tabs = switch (role) {
+      UserRole.garageOwner => [
+          ('Requests', c.pending, 'No new requests', 'New booking requests from customers appear here.'),
+          ('Upcoming', c.accepted, 'Nothing scheduled', 'Accepted bookings appear here.'),
+          ('History', c.history, 'No past bookings', null),
+        ],
+      UserRole.mechanic => [
+          ('New', c.newJobs, 'No new jobs', 'Jobs the garage gives you appear here for you to accept.'),
+          ('Working', c.workingJobs, 'Nothing to work on', 'Jobs you accepted appear here.'),
+          ('Done', c.doneJobs, 'No finished jobs', null),
+        ],
+      _ => [
+          ('Upcoming', c.active, 'No upcoming bookings', 'Find a garage and book a service.'),
+          ('History', c.history, 'No past bookings', null),
+        ],
+    };
 
     return DefaultTabController(
       length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
           backgroundColor: AppColors.mint,
-          title: Text(isOwner ? 'Garage bookings' : 'My bookings'),
+          title: Text(isOwner ? 'Garage bookings' : isMechanic ? 'My jobs' : 'My bookings'),
           bottom: TabBar(
             tabs: [
               for (final t in tabs)
-                Tab(text: t.$2.isEmpty || t.$1 == 'History' ? t.$1 : '${t.$1} (${t.$2.length})'),
+                // The last tab (history) never shows a count.
+                Tab(text: t.$2.isEmpty || t == tabs.last ? t.$1 : '${t.$1} (${t.$2.length})'),
             ],
           ),
         ),
@@ -75,7 +86,11 @@ class BookingsScreen extends StatelessWidget {
                                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                                   itemCount: t.$2.length,
                                   separatorBuilder: (_, _) => const SizedBox(height: 12),
-                                  itemBuilder: (context, i) => BookingCard(booking: t.$2[i], showCustomer: isOwner),
+                                  itemBuilder: (context, i) => BookingCard(
+                                    booking: t.$2[i],
+                                    showCustomer: isOwner || isMechanic,
+                                    showMechanic: isOwner,
+                                  ),
                                 ),
                         ),
                     ],
@@ -86,10 +101,13 @@ class BookingsScreen extends StatelessWidget {
 }
 
 class BookingCard extends StatelessWidget {
-  const BookingCard({super.key, required this.booking, this.showCustomer = false});
+  const BookingCard({super.key, required this.booking, this.showCustomer = false, this.showMechanic = false});
 
   final Booking booking;
   final bool showCustomer;
+
+  /// Garage owner: show who is on the job.
+  final bool showMechanic;
 
   @override
   Widget build(BuildContext context) {
@@ -138,8 +156,32 @@ class BookingCard extends StatelessWidget {
                         '${formatBdt(b.quotationTotal!)} quoted',
                         style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w600),
                       ),
+                    if (b.status == BookingStatus.inProgress && b.progressPercent != null)
+                      Text(
+                        '${b.progressPercent}% done',
+                        style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w600),
+                      ),
                   ],
                 ),
+                if (showMechanic && b.mechanic != null && b.status.isActive) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.engineering_outlined, size: 16, color: AppColors.muted),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          b.mechanic!.status == AssignmentStatus.assigned
+                              ? '${b.mechanic!.fullName} (not accepted yet)'
+                              : b.mechanic!.fullName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

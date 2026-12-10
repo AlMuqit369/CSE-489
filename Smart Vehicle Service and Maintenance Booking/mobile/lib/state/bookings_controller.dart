@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/app_user.dart';
 import '../models/booking.dart';
+import '../models/mechanic.dart';
 import '../models/quotation.dart';
 import '../services/api_client.dart';
 import '../services/booking_api.dart';
@@ -33,6 +34,21 @@ class BookingsController extends ChangeNotifier {
   List<Booking> get accepted =>
       _sorted(_bookings.where((b) => b.status.isActive && b.status != BookingStatus.pending), upcomingFirst: true);
 
+  /// Mechanic: jobs given to them that they haven't accepted or declined yet.
+  List<Booking> get newJobs => _sorted(
+      _bookings.where((b) => b.status.isActive && b.mechanic?.status == AssignmentStatus.assigned),
+      upcomingFirst: true);
+
+  /// Mechanic: jobs they accepted and haven't finished.
+  List<Booking> get workingJobs => _sorted(
+      _bookings.where((b) => b.status.isActive && b.mechanic?.status == AssignmentStatus.accepted),
+      upcomingFirst: true);
+
+  /// Mechanic: jobs whose work they completed, or that were closed.
+  List<Booking> get doneJobs => _sorted(
+      _bookings.where((b) => !b.status.isActive || b.mechanic?.status == AssignmentStatus.completed),
+      upcomingFirst: false);
+
   /// Finished, rejected or cancelled.
   List<Booking> get history => _sorted(_bookings.where((b) => !b.status.isActive), upcomingFirst: false);
 
@@ -51,7 +67,7 @@ class BookingsController extends ChangeNotifier {
     _bookings = const [];
     _loaded = false;
     _error = null;
-    if (user != null && (user.role == UserRole.customer || user.role == UserRole.garageOwner)) {
+    if (user != null && user.role != UserRole.admin) {
       load();
     } else {
       notifyListeners();
@@ -112,6 +128,32 @@ class BookingsController extends ChangeNotifier {
   /// Throws [ApiException].
   Future<Booking> respondToQuotation(int id, int quotationId, QuotationAnswer answer, {String? note}) async {
     final booking = await _api.respondToQuotation(id, quotationId, answer, note: note);
+    _upsert(booking);
+    return booking;
+  }
+
+  /// Throws [ApiException].
+  Future<Booking> assignMechanic(int id, int mechanicId, {String? note}) async {
+    final booking = await _api.assignMechanic(id, mechanicId, note: note);
+    _upsert(booking);
+    return booking;
+  }
+
+  /// Returns null after declining; the job then leaves the list. Throws [ApiException].
+  Future<Booking?> respondToAssignment(int id, {required bool accept, String? note}) async {
+    final booking = await _api.respondToAssignment(id, accept: accept, note: note);
+    if (booking == null) {
+      _bookings = [for (final b in _bookings) if (b.id != id) b];
+      notifyListeners();
+    } else {
+      _upsert(booking);
+    }
+    return booking;
+  }
+
+  /// Throws [ApiException].
+  Future<Booking> postRepairUpdate(int id, String message, {int? progressPercent}) async {
+    final booking = await _api.postRepairUpdate(id, message, progressPercent: progressPercent);
     _upsert(booking);
     return booking;
   }

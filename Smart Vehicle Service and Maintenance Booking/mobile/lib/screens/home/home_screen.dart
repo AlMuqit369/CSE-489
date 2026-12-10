@@ -86,6 +86,7 @@ class HomeScreen extends StatelessWidget {
             switch (user.role) {
               UserRole.garageOwner => 'Manage your garage and services',
               UserRole.admin => 'Keep the platform safe and up to date',
+              UserRole.mechanic => 'Your jobs at the garage',
               _ => 'Ready for a smoother ride?',
             },
             style: const TextStyle(color: AppColors.muted),
@@ -142,6 +143,33 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
           ],
+          if (user.role == UserRole.mechanic)
+            Builder(builder: (context) {
+              final c = context.watch<BookingsController>();
+              final fresh = c.newJobs.length;
+              final working = c.workingJobs;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _ActionTile(
+                    key: const Key('home-new-jobs'),
+                    icon: Icons.assignment_late_outlined,
+                    label: fresh == 0 ? 'No new jobs' : '$fresh new job${fresh == 1 ? '' : 's'} to accept',
+                    onTap: () => onShortcut?.call(HomeShortcut.bookings),
+                  ),
+                  const SizedBox(height: 20),
+                  if (working.isNotEmpty) ...[
+                    Text('Working on', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 10),
+                    for (final b in working.take(3)) ...[
+                      BookingCard(booking: b, showCustomer: true),
+                      const SizedBox(height: 12),
+                    ],
+                    const SizedBox(height: 8),
+                  ],
+                ],
+              );
+            }),
           if (user.role == UserRole.admin)
             AdminOverviewSection(onOpenGarages: () => onShortcut?.call(HomeShortcut.adminGarages)),
           Text('Account', style: theme.textTheme.titleMedium),
@@ -278,7 +306,7 @@ class _VehicleSnapshot extends StatelessWidget {
 }
 
 class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.icon, required this.label, required this.onTap});
+  const _ActionTile({super.key, required this.icon, required this.label, required this.onTap});
 
   final IconData icon;
   final String label;

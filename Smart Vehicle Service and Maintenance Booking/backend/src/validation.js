@@ -328,7 +328,34 @@ function validateQuotation(body) {
   };
 }
 
+// --- Mechanics & repair tracking ---------------------------------------------
+
+/** A garage owner adding a mechanic account: same rules as sign-up, plus a specialty. */
+function validateMechanic(body) {
+  const { errors, value } = validateRegistration({ ...body, role: 'customer' });
+  delete errors.role;
+  const specialty = String(body.specialty || '').trim().replace(/\s+/g, ' ');
+  if (specialty.length > 100) errors.specialty = 'Keep the specialty under 100 characters.';
+  return { errors, value: { ...value, role: 'mechanic', specialty: specialty || null } };
+}
+
+/** A progress note on a repair: message and an optional 0-100 percentage. */
+function validateRepairUpdate(body) {
+  const errors = {};
+  const message = String(body.message || '').trim();
+  const raw = body.progress_percent;
+  const progress = raw === undefined || raw === null || raw === '' ? null : Number(raw);
+  if (message.length < 3) errors.message = 'Describe the progress (at least 3 characters).';
+  else if (message.length > 1000) errors.message = 'Keep the update under 1000 characters.';
+  if (progress !== null && (!Number.isInteger(progress) || progress < 0 || progress > 100)) {
+    errors.progress_percent = 'Progress must be a whole number from 0 to 100.';
+  }
+  return { errors, value: { message, progress } };
+}
+
 module.exports = {
+  validateMechanic,
+  validateRepairUpdate,
   validateInspection,
   validateQuotation,
   FINDING_CONDITIONS,
