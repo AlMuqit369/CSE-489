@@ -4,7 +4,7 @@ Project smart_vehicle_service {
   Core MVP schema for customer, garage, booking, inspection, quotation, repair, payment and service history workflows.
 
   IMPLEMENTED (matches backend/sql/schema.sql): users, vehicles, garages, services, garage_services,
-  bookings, booking_status_history.
+  bookings, booking_status_history, audit_logs.
   PLANNED (not built yet): mechanic_assignments, inspections, inspection_findings, quotations,
   quotation_items, repair_updates, invoices, invoice_items, payments, reviews, service_history,
   maintenance_reminders, inventory_parts, inventory_transactions.
@@ -161,7 +161,8 @@ Table garages {
   latitude decimal(10,7)
   longitude decimal(10,7)
   opening_hours json [note: '{"opens_at": "HH:MM", "closes_at": "HH:MM"}; bookings default to 09:00-18:00 when null']
-  status garage_status [not null, default: 'pending', note: 'pending and verified garages are shown to customers']
+  status garage_status [not null, default: 'pending', note: 'only verified garages are shown to customers and can be booked']
+  status_note varchar(500) [note: "Admin's reason for a rejection or suspension; cleared on verify"]
   verified_by int
   verified_at datetime
   average_rating decimal(3,2) [not null, default: 0]
@@ -250,6 +251,32 @@ Table booking_status_history {
   }
 }
 
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Admin panel
+// ---------------------------------------------------------------------------
+
+Table audit_logs {
+  id int [pk, increment]
+  actor_user_id int [note: 'Admin (or owner, for garage_resubmitted) who made the change']
+  action varchar(60) [not null, note: 'e.g. garage_verified, garage_rejected, user_deactivated, service_hidden']
+  target_type varchar(30) [not null, note: 'garage, user or service']
+  target_id int
+  target_label varchar(190) [note: 'Name at the time of the action']
+  note varchar(500) [note: 'Reason given by the admin']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (target_type, target_id, created_at) [name: 'idx_audit_target']
+    created_at [name: 'idx_audit_created']
+  }
+
+  Note: '''
+  Garage status changes by an admin: pending -> verified|rejected, verified -> suspended,
+  suspended -> verified (reinstate), rejected -> verified. Rejecting or suspending needs a reason.
+  An owner who edits a rejected garage sends it back to pending (garage_resubmitted).
+  '''
+}
+
 // Relationships of the implemented tables (with the ON DELETE rules used in MySQL)
 Ref fk_vehicles_owner: vehicles.owner_user_id > users.id [delete: cascade]
 Ref fk_garages_owner: garages.owner_user_id - users.id [delete: cascade]
@@ -262,6 +289,7 @@ Ref fk_bookings_vehicle: bookings.vehicle_id > vehicles.id [delete: cascade]
 Ref fk_bookings_garage_service: bookings.garage_service_id > garage_services.id [delete: set null]
 Ref fk_history_booking: booking_status_history.booking_id > bookings.id [delete: cascade]
 Ref fk_history_user: booking_status_history.changed_by_user_id > users.id [delete: set null]
+Ref fk_audit_actor: audit_logs.actor_user_id > users.id [delete: set null]
 
 // ---------------------------------------------------------------------------
 // PLANNED (not implemented yet)

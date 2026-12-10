@@ -3,12 +3,15 @@
  *
  *   npm run seed:demo
  *
- * Accounts (password for both: Demo1234)
+ * Accounts (password for all: Demo1234)
  *   Vehicle owner : customer@demo.test   / 01711111111
  *   Garage owner  : garage@demo.test     / 01811111111
+ *   Garage owner  : garage2@demo.test    / 01822222222  (garage waiting for verification)
+ *   Admin         : admin@demo.test      / 01911111111
  *
  * Also adds a verified garage "Greenline Auto Care" with 4 priced services
- * and one vehicle for the customer, so booking can be tried straight away.
+ * and one vehicle for the customer, so booking can be tried straight away,
+ * and a pending garage "Metro Motor Works" for the admin to verify.
  */
 const bcrypt = require('bcryptjs');
 const { initDatabase } = require('../src/db');
@@ -18,6 +21,8 @@ const PASSWORD = 'Demo1234';
 const USERS = [
   { key: 'customer', full_name: 'Demo Customer', email: 'customer@demo.test', phone: '01711111111', role: 'customer' },
   { key: 'owner', full_name: 'Demo Garage Owner', email: 'garage@demo.test', phone: '01811111111', role: 'garage_owner' },
+  { key: 'owner2', full_name: 'Second Garage Owner', email: 'garage2@demo.test', phone: '01822222222', role: 'garage_owner' },
+  { key: 'admin', full_name: 'Demo Admin', email: 'admin@demo.test', phone: '01911111111', role: 'admin' },
 ];
 
 // [service name, starting price BDT, minutes]
@@ -50,7 +55,7 @@ async function main() {
                           opening_hours, status, verified_at)
      VALUES (?, 'Greenline Auto Care', 'Demo garage for testing bookings.', '01811111111',
              'garage@demo.test', 'House 21, Road 7, Dhanmondi', 'Dhanmondi', ?, 'verified', NOW())
-     ON DUPLICATE KEY UPDATE status = 'verified'`,
+     ON DUPLICATE KEY UPDATE status = 'verified', status_note = NULL`,
     [ids.owner, JSON.stringify({ opens_at: '09:00', closes_at: '18:00' })],
   );
   const [[garage]] = await db.query('SELECT id FROM garages WHERE owner_user_id = ?', [ids.owner]);
@@ -64,6 +69,21 @@ async function main() {
       [garage.id, price, minutes, name],
     );
   }
+
+  // A second garage that is still waiting for an admin. Running the seed again
+  // does not reset its status, so a verification done in the app is kept.
+  await db.query(
+    `INSERT IGNORE INTO garages (owner_user_id, name, description, business_phone, address, area, opening_hours)
+     VALUES (?, 'Metro Motor Works', 'Engine and brake specialists.', '01822222222',
+             'Plot 5, Ring Road, Mohammadpur', 'Mohammadpur', ?)`,
+    [ids.owner2, JSON.stringify({ opens_at: '10:00', closes_at: '19:00' })],
+  );
+  const [[garage2]] = await db.query('SELECT id FROM garages WHERE owner_user_id = ?', [ids.owner2]);
+  await db.query(
+    `INSERT IGNORE INTO garage_services (garage_id, service_id, starting_price, estimated_minutes, is_available)
+     SELECT ?, id, 4500, 180, TRUE FROM services WHERE name = 'Engine repair'`,
+    [garage2.id],
+  );
 
   await db.query(
     `INSERT IGNORE INTO vehicles (owner_user_id, registration_number, make, model, model_year, vehicle_type, mileage_km)

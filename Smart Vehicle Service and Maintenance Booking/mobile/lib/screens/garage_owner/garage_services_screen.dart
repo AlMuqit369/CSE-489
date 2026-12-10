@@ -94,6 +94,10 @@ class _GarageServicesScreenState extends State<GarageServicesScreen> {
             estimatedMinutes: int.tryParse(_rows[c.id]!.minutes.text.trim()),
             isAvailable: _rows[c.id]!.available,
           ),
+      // Services an admin removed from the catalogue aren't shown here; keep
+      // them unchanged so saving doesn't silently delete their price.
+      for (final s in widget.current)
+        if (!_catalogue!.any((c) => c.id == s.serviceId)) s,
     ];
 
     setState(() => _saving = true);

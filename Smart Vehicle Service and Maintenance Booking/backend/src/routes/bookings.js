@@ -112,10 +112,10 @@ async function buildSlots(conn, garage, day, durationMinutes) {
   return slots;
 }
 
-/** Loads a garage that customers can book, with one of its available services. */
+/** Loads a verified garage that customers can book, with one of its available services. */
 async function loadBookable(conn, garageId, serviceId, { lock = false } = {}) {
   const [garages] = await conn.query(
-    `SELECT * FROM garages WHERE id = ? AND status IN ('verified', 'pending') LIMIT 1 ${lock ? 'FOR UPDATE' : ''}`,
+    `SELECT * FROM garages WHERE id = ? AND status = 'verified' LIMIT 1 ${lock ? 'FOR UPDATE' : ''}`,
     [garageId],
   );
   const garage = garages[0];

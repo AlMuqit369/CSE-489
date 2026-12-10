@@ -1,5 +1,5 @@
 -- Smart Vehicle Service & Maintenance Booking
--- Users table (matches docs/smart_vehicle_service_schema.dbml).
+-- All tables (matches docs/smart_vehicle_service_schema.dbml).
 --
 -- The API creates this automatically on start-up, so importing this file is
 -- optional. To create it by hand: open phpMyAdmin (http://localhost/phpmyadmin),
@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS garages (
   longitude       DECIMAL(10,7) NULL,
   opening_hours   JSON          NULL,
   status          ENUM('pending', 'verified', 'rejected', 'suspended') NOT NULL DEFAULT 'pending',
+  status_note     VARCHAR(500)  NULL, -- admin's reason for a rejection or suspension
   verified_by     INT           NULL,
   verified_at     DATETIME      NULL,
   average_rating  DECIMAL(3,2)  NOT NULL DEFAULT 0,
@@ -142,7 +143,26 @@ CREATE TABLE IF NOT EXISTS booking_status_history (
   CONSTRAINT fk_history_user FOREIGN KEY (changed_by_user_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Service catalogue (admin-managed later). INSERT IGNORE keeps re-runs safe.
+-- Feature: Admin panel ------------------------------------------------------
+
+-- Every admin action (verify a garage, deactivate a user, edit the service
+-- catalogue) is recorded here.
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id            INT          NOT NULL AUTO_INCREMENT,
+  actor_user_id INT          NULL,
+  action        VARCHAR(60)  NOT NULL,
+  target_type   VARCHAR(30)  NOT NULL,
+  target_id     INT          NULL,
+  target_label  VARCHAR(190) NULL,
+  note          VARCHAR(500) NULL,
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_audit_target (target_type, target_id, created_at),
+  KEY idx_audit_created (created_at),
+  CONSTRAINT fk_audit_actor FOREIGN KEY (actor_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Service catalogue, managed by admins in the app. INSERT IGNORE keeps re-runs safe.
 INSERT IGNORE INTO services (name, description) VALUES
   ('General service',     'Routine check-up and servicing'),
   ('Oil & filter change', 'Engine oil and oil filter replacement'),

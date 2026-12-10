@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/app_user.dart';
 import '../../models/vehicle.dart';
+import '../admin/admin_overview_section.dart';
 import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
 import '../bookings/bookings_screen.dart';
@@ -13,7 +14,7 @@ import '../../widgets/common.dart';
 import '../vehicles/vehicles_screen.dart';
 
 /// Tabs the home screen can jump to.
-enum HomeShortcut { garages, bookings, vehicles, myGarage }
+enum HomeShortcut { garages, bookings, vehicles, myGarage, adminGarages }
 
 /// Dashboard tab: greeting, account card and role-specific shortcuts.
 class HomeScreen extends StatelessWidget {
@@ -82,9 +83,11 @@ class HomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            user.role == UserRole.garageOwner
-                ? 'Manage your garage and services'
-                : 'Ready for a smoother ride?',
+            switch (user.role) {
+              UserRole.garageOwner => 'Manage your garage and services',
+              UserRole.admin => 'Keep the platform safe and up to date',
+              _ => 'Ready for a smoother ride?',
+            },
             style: const TextStyle(color: AppColors.muted),
           ),
           const SizedBox(height: 20),
@@ -139,6 +142,8 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
           ],
+          if (user.role == UserRole.admin)
+            AdminOverviewSection(onOpenGarages: () => onShortcut?.call(HomeShortcut.adminGarages)),
           Text('Account', style: theme.textTheme.titleMedium),
           const SizedBox(height: 10),
           AppCard(

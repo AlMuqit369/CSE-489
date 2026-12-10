@@ -125,14 +125,14 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
           if (!g.isVerified) ...[
             const SizedBox(height: 12),
             Container(
+              key: const Key('garage-status-notice'),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.accent.withValues(alpha: 0.12),
+                color: (g.status == GarageStatus.pending ? AppColors.accent : AppColors.error)
+                    .withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: const Text(
-                'Your garage is visible to customers with a "Pending verification" badge until an admin verifies it.',
-              ),
+              child: Text(_statusNotice(g)),
             ),
           ],
           const SizedBox(height: 24),
@@ -165,7 +165,10 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
                       title: Text(s.name),
                       subtitle: Text([
                         if (s.estimatedMinutes != null) '${s.estimatedMinutes} min',
-                        if (!s.isAvailable) 'Hidden from customers',
+                        if (!s.inCatalogue)
+                          'Removed from the catalogue by an admin'
+                        else if (!s.isAvailable)
+                          'Hidden from customers',
                       ].join(' · ')),
                       trailing: Text(
                         '${formatBdt(s.startingPrice)}+',
@@ -183,6 +186,20 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
       appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('My garage')),
       body: RefreshIndicator(onRefresh: _load, child: body),
     );
+  }
+
+  /// Explains to the owner what their verification status means.
+  String _statusNotice(Garage g) {
+    final reason = g.statusNote == null ? '' : '\nReason: ${g.statusNote}';
+    return switch (g.status) {
+      GarageStatus.pending =>
+        "Customers can't find or book your garage until an admin verifies it. Add your services meanwhile.",
+      GarageStatus.rejected =>
+        'An admin rejected your garage.$reason\nFix your profile and save it to send it for review again.',
+      GarageStatus.suspended =>
+        'Your garage is suspended and hidden from customers.$reason\nContact support to have it reinstated.',
+      GarageStatus.verified => '',
+    };
   }
 
   Widget _line(IconData icon, String text) => Padding(

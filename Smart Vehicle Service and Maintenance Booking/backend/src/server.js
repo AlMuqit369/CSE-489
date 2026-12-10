@@ -7,6 +7,7 @@ const vehicleRoutes = require('./routes/vehicles');
 const garageRoutes = require('./routes/garages');
 const serviceRoutes = require('./routes/services');
 const bookingRoutes = require('./routes/bookings');
+const adminRoutes = require('./routes/admin');
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use('/api/vehicles', vehicleRoutes);
 app.use('/api/garages', garageRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/bookings', bookingRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Not found.' }));
 

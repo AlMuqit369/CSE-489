@@ -33,7 +33,7 @@ in the repository. They are recreated by `flutter run` and `npm install`.
 **Feature 3 – Garage profile, services & Find a garage**
 - Garage owner (*My garage* tab): create/edit the garage profile (name, phones, email, address, area, opening hours) and pick services from the catalogue with a starting price, duration and show/hide switch.
 - Customer (*Garages* tab): search by garage name or area, filter by service, see "from" prices, and open a garage's details (contact, hours, service menu).
-- New garages show **Pending verification** until an admin verifies them. Until the admin screens exist, verify one in phpMyAdmin: `garages` table → set `status` to `verified`.
+- New garages show **Pending verification** to their owner and are hidden from customers until an admin verifies them (Feature 5).
 
 | Method | Endpoint | Who |
 |--------|----------|-----|
@@ -62,14 +62,37 @@ in the repository. They are recreated by `flutter run` and `npm install`.
 
 Status rules: customer `pending|confirmed → cancelled`; garage owner `pending → confirmed|rejected`, `confirmed → in_progress|cancelled`, `in_progress → completed`.
 
+**Feature 5 – Admin panel** (sign in with an admin account)
+- *Home*: garages waiting for verification, platform totals (garages, customers, garage owners, deactivated accounts, bookings, services) and the latest admin actions, with a full **Activity log**.
+- *Garages*: the verification queue (oldest first) and all garages by status. Open one to see its profile, owner, services and history, then **Verify**, **Reject** (reason required), **Suspend** (reason required) or **Reinstate**.
+- Only **verified** garages appear in search and can take bookings. The owner sees the admin's reason; editing a rejected garage sends it back to the queue. Suspending hides a garage but does not cancel its existing bookings.
+- *Users*: search and filter accounts, deactivate (reason required) or reactivate them. A deactivated user is signed out at once, because the API checks the account on every request. Admin accounts can't be switched off.
+- *Services*: add, rename and hide catalogue services. A hidden service disappears for customers and can't be booked; garages that offer it keep their price.
+- Every admin action is saved in the `audit_logs` table (who, what, when, reason).
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| GET | `/api/admin/overview` | admin |
+| GET | `/api/admin/garages?status=&search=` | admin |
+| GET | `/api/admin/garages/:id` | admin |
+| POST | `/api/admin/garages/:id/status` `{status, note}` | admin |
+| GET | `/api/admin/users?role=&status=&search=` | admin |
+| POST | `/api/admin/users/:id/active` `{is_active, note}` | admin |
+| GET/POST | `/api/admin/services` | admin |
+| PUT | `/api/admin/services/:id` `{name, description, is_active}` | admin |
+| GET | `/api/admin/audit-logs?target_type=` | admin |
+
+Garage status rules: `pending → verified|rejected`, `verified → suspended`, `suspended → verified`, `rejected → verified`.
+
 ## 1. Start MySQL (XAMPP)
 
 1. Install XAMPP from https://www.apachefriends.org/download.html
 2. Open **XAMPP Control Panel** → click **Start** next to **MySQL**.
 
-That's it: the API creates the `smart_vehicle_service` database and `users`
-table on its first start. (To create them by hand instead, import
-`backend/sql/schema.sql` in phpMyAdmin at http://localhost/phpmyadmin.)
+That's it: the API creates the `smart_vehicle_service` database and all its
+tables on its first start, and adds new columns to an older database. (To create
+them by hand instead, import `backend/sql/schema.sql` in phpMyAdmin at
+http://localhost/phpmyadmin.)
 
 ## 2. Run the API
 
@@ -90,7 +113,12 @@ Check it in a browser: http://localhost:3000/api/health → `{"status":"ok"}`.
 | GET    | `/api/auth/me`       | header `Authorization: Bearer <token>`                 |
 
 `role` is `customer` or `garage_owner`. Mechanic and admin accounts are not
-self-registered.
+self-registered. Create an admin with:
+
+```powershell
+cd backend
+npm run create:admin -- "Full Name" admin@example.com 01912345678 "StrongPass1"
+```
 
 ### Demo accounts
 
@@ -99,8 +127,10 @@ cd backend
 npm run seed:demo
 ```
 
-Creates a vehicle-owner and a garage-owner account, a **verified** garage with
-4 priced services, and one vehicle, so you can sign in and book right away.
+Creates a vehicle-owner account, two garage-owner accounts and an **admin**
+account. It also adds a **verified** garage with 4 priced services, a second
+garage that is **waiting for verification**, and one vehicle, so you can sign
+in and book, or review the garage as the admin, right away.
 The logins (email or phone + password) are listed at the top of
 `backend/scripts/seed-demo.js`. Running it again resets those passwords.
 

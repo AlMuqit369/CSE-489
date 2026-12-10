@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../models/app_user.dart';
+import 'admin/admin_garages_screen.dart';
+import 'admin/admin_services_screen.dart';
+import 'admin/admin_users_screen.dart';
 import 'bookings/bookings_screen.dart';
 import 'garage_owner/my_garage_screen.dart';
 import 'garages/find_garage_screen.dart';
@@ -20,6 +23,7 @@ class _Tab {
 /// Bottom-navigation shell shown after sign-in. Tabs depend on the role:
 /// * Customer: Home, Garages, Bookings, Vehicles
 /// * Garage owner: Home, Bookings, My garage
+/// * Admin: Home (overview), Garages (verification), Users, Services
 class MainShell extends StatefulWidget {
   const MainShell({super.key, required this.user});
 
@@ -51,6 +55,13 @@ class _MainShellState extends State<MainShell> {
           _Tab('Bookings', Icons.event_note_outlined, Icons.event_note, bookings, HomeShortcut.bookings),
           const _Tab('My garage', Icons.storefront_outlined, Icons.storefront, MyGarageScreen(),
               HomeShortcut.myGarage),
+        ],
+      UserRole.admin => [
+          _Tab('Home', Icons.dashboard_outlined, Icons.dashboard, home),
+          const _Tab('Garages', Icons.storefront_outlined, Icons.storefront, AdminGaragesScreen(),
+              HomeShortcut.adminGarages),
+          const _Tab('Users', Icons.people_outline, Icons.people, AdminUsersScreen()),
+          const _Tab('Services', Icons.build_outlined, Icons.build, AdminServicesScreen()),
         ],
       _ => [_Tab('Home', Icons.home_outlined, Icons.home, home)],
     };

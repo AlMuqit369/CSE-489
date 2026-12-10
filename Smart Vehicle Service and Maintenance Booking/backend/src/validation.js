@@ -207,12 +207,33 @@ function validateGarageServices(body, activeServiceIds) {
   return { errors, value };
 }
 
+/** Validates a service catalogue entry created or edited by an admin. */
+function validateService(body) {
+  const errors = {};
+  const name = String(body.name || '').trim().replace(/\s+/g, ' ');
+  const description = String(body.description || '').trim();
+
+  if (name.length < 2) errors.name = 'Enter the service name.';
+  else if (name.length > 100) errors.name = 'Name must be 100 characters or fewer.';
+  if (description.length > 500) errors.description = 'Keep the description under 500 characters.';
+
+  return {
+    errors,
+    value: {
+      name,
+      description: description || null,
+      isActive: body.is_active === undefined ? undefined : Boolean(body.is_active),
+    },
+  };
+}
+
 module.exports = {
   validateRegistration,
   validateLogin,
   validateVehicle,
   validateGarage,
   validateGarageServices,
+  validateService,
   normaliseEmail,
   normalisePhone,
   SELF_REGISTER_ROLES,

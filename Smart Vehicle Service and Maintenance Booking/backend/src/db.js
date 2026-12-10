@@ -19,6 +19,7 @@ async function initDatabase() {
       .readFileSync(path.join(__dirname, '..', 'sql', 'schema.sql'), 'utf8')
       .replaceAll('smart_vehicle_service', database);
     await admin.query(schema);
+    await addMissingColumns(admin, database);
   } finally {
     await admin.end();
   }
@@ -29,6 +30,24 @@ async function initDatabase() {
     connectionLimit: 10,
   });
   return pool;
+}
+
+// Columns added after the first release. CREATE TABLE IF NOT EXISTS does not
+// change a table that already exists, so older databases get them here.
+const ADDED_COLUMNS = [
+  ['garages', 'status_note', 'VARCHAR(500) NULL AFTER status'],
+];
+
+async function addMissingColumns(conn, database) {
+  for (const [table, column, definition] of ADDED_COLUMNS) {
+    const [rows] = await conn.query(
+      'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+      [database, table, column],
+    );
+    if (!rows.length) {
+      await conn.query(`ALTER TABLE \`${database}\`.\`${table}\` ADD COLUMN \`${column}\` ${definition}`);
+    }
+  }
 }
 
 function getPool() {

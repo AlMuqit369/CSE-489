@@ -21,6 +21,7 @@ class OfferedService {
     required this.startingPrice,
     this.estimatedMinutes,
     this.isAvailable = true,
+    this.inCatalogue = true,
   });
 
   final int serviceId;
@@ -29,12 +30,17 @@ class OfferedService {
   final int? estimatedMinutes;
   final bool isAvailable;
 
+  /// False when an admin has removed the service from the catalogue.
+  /// Customers no longer see it; the garage keeps its price in case it returns.
+  final bool inCatalogue;
+
   factory OfferedService.fromJson(Map<String, dynamic> json) => OfferedService(
         serviceId: (json['service_id'] as num).toInt(),
         name: json['name'] as String? ?? '',
         startingPrice: (json['starting_price'] as num).toDouble(),
         estimatedMinutes: (json['estimated_minutes'] as num?)?.toInt(),
         isAvailable: json['is_available'] as bool? ?? true,
+        inCatalogue: json['catalogue_active'] as bool? ?? true,
       );
 
   Map<String, dynamic> toJson() => {
@@ -73,6 +79,7 @@ class Garage {
     this.opensAt,
     this.closesAt,
     this.averageRating = 0,
+    this.statusNote,
     this.services = const [],
   });
 
@@ -89,6 +96,9 @@ class Garage {
   final String? opensAt;
   final String? closesAt;
   final GarageStatus status;
+
+  /// The admin's reason when the garage was rejected or suspended.
+  final String? statusNote;
   final double averageRating;
   final List<OfferedService> services;
 
@@ -118,6 +128,7 @@ class Garage {
       closesAt: hours is Map ? hours['closes_at'] as String? : null,
       status: GarageStatus.fromApi(json['status'] as String?),
       averageRating: (json['average_rating'] as num?)?.toDouble() ?? 0,
+      statusNote: json['status_note'] as String?,
       services: (json['services'] as List? ?? const [])
           .map((s) => OfferedService.fromJson(s as Map<String, dynamic>))
           .toList(),

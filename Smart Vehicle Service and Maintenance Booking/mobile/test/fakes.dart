@@ -1,5 +1,8 @@
+import 'package:smart_vehicle_service/models/admin.dart';
+import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/booking.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
+import 'package:smart_vehicle_service/services/admin_api.dart';
 import 'package:smart_vehicle_service/services/booking_api.dart';
 import 'package:smart_vehicle_service/models/vehicle.dart';
 import 'package:smart_vehicle_service/services/api_client.dart';
@@ -252,5 +255,201 @@ class FakeBookingApi implements BookingApi {
     ]);
     bookings[i] = updated;
     return updated;
+  }
+}
+
+/// In-memory stand-in for /api/admin, with the same status rules as the API.
+class FakeAdminApi implements AdminApi {
+  FakeAdminApi({List<AdminGarage>? garages, List<AdminUser>? users, List<AdminService>? services})
+      : garageList = [...?garages],
+        userList = [...?users],
+        serviceList = [...?services];
+
+  final List<AdminGarage> garageList;
+  final List<AdminUser> userList;
+  final List<AdminService> serviceList;
+  final List<AuditEntry> log = [];
+  int _nextId = 500;
+
+  static const _transitions = {
+    GarageStatus.pending: [GarageStatus.verified, GarageStatus.rejected],
+    GarageStatus.verified: [GarageStatus.suspended],
+    GarageStatus.suspended: [GarageStatus.verified],
+    GarageStatus.rejected: [GarageStatus.verified],
+  };
+
+  /// A garage as the admin API returns it.
+  static AdminGarage sampleGarage({
+    required int id,
+    required String name,
+    GarageStatus status = GarageStatus.pending,
+    String? note,
+    String area = 'Dhanmondi',
+    String ownerName = 'Rahim Uddin',
+  }) {
+    return AdminGarage(
+      garage: Garage(
+        id: id,
+        name: name,
+        businessPhone: '01812345678',
+        address: 'House 21, Road 7',
+        area: area,
+        status: status,
+        statusNote: note,
+        services: const [OfferedService(serviceId: 1, name: 'Oil & filter change', startingPrice: 2500)],
+      ),
+      ownerName: ownerName,
+      ownerEmail: 'owner$id@example.com',
+      serviceCount: 1,
+      createdAt: DateTime(2026, 12, 1),
+      nextStatuses: _transitions[status]!,
+    );
+  }
+
+  void _log(String action, String type, int id, String label, String? note) => log.insert(
+        0,
+        AuditEntry(
+          id: _nextId++,
+          action: action,
+          targetType: type,
+          targetId: id,
+          targetLabel: label,
+          note: note,
+          actorName: 'Alex Morgan',
+          createdAt: DateTime.now(),
+        ),
+      );
+
+  @override
+  Future<AdminOverview> overview() async => AdminOverview(
+        garagesByStatus: {
+          for (final s in GarageStatus.values) s: garageList.where((g) => g.status == s).length,
+        },
+        usersByRole: {for (final r in UserRole.values) r: userList.where((u) => u.role == r).length},
+        inactiveUsers: userList.where((u) => !u.isActive).length,
+        totalUsers: userList.length,
+        bookingsTotal: 12,
+        bookingsToday: 3,
+        bookingsActive: 5,
+        bookingsCompleted: 6,
+        servicesActive: serviceList.where((s) => s.isActive).length,
+        servicesTotal: serviceList.length,
+        recentActivity: log.take(5).toList(),
+      );
+
+  @override
+  Future<List<AuditEntry>> auditLog({String? targetType}) async =>
+      log.where((e) => targetType == null || e.targetType == targetType).toList();
+
+  @override
+  Future<List<AdminGarage>> garages({GarageStatus? status, String search = ''}) async {
+    final q = search.trim().toLowerCase();
+    return garageList
+        .where((g) => status == null || g.status == status)
+        .where((g) => q.isEmpty || g.garage.name.toLowerCase().contains(q) || (g.garage.area ?? '').toLowerCase().contains(q))
+        .toList();
+  }
+
+  @override
+  Future<AdminGarage> garage(int id) async {
+    final g = garageList.firstWhere((g) => g.id == id);
+    return AdminGarage(
+      garage: g.garage,
+      ownerName: g.ownerName,
+      ownerEmail: g.ownerEmail,
+      serviceCount: g.serviceCount,
+      createdAt: g.createdAt,
+      nextStatuses: g.nextStatuses,
+      history: log.where((e) => e.targetType == 'garage' && e.targetId == id).toList(),
+    );
+  }
+
+  @override
+  Future<AdminGarage> setGarageStatus(int id, GarageStatus status, {String? note}) async {
+    final i = garageList.indexWhere((g) => g.id == id);
+    final g = garageList[i];
+    if (!_transitions[g.status]!.contains(status)) {
+      throw const ApiException("This garage can't be changed to that status.", statusCode: 409);
+    }
+    if ((status == GarageStatus.rejected || status == GarageStatus.suspended) && (note ?? '').trim().isEmpty) {
+      throw const ApiException('Give a reason.', statusCode: 400, fieldErrors: {'note': 'Enter a reason.'});
+    }
+    final action = status == GarageStatus.verified && g.status == GarageStatus.suspended
+        ? 'garage_reinstated'
+        : 'garage_${status.apiValue}';
+    garageList[i] = sampleGarage(
+      id: id,
+      name: g.garage.name,
+      status: status,
+      note: status == GarageStatus.verified ? null : note,
+      area: g.garage.area ?? '',
+      ownerName: g.ownerName,
+    );
+    _log(action, 'garage', id, g.garage.name, note?.trim().isEmpty ?? true ? null : note);
+    return garage(id);
+  }
+
+  @override
+  Future<List<AdminUser>> users({UserRole? role, bool? active, String search = ''}) async {
+    final q = search.trim().toLowerCase();
+    return userList
+        .where((u) => role == null || u.role == role)
+        .where((u) => active == null || u.isActive == active)
+        .where((u) => q.isEmpty || u.fullName.toLowerCase().contains(q) || u.email.contains(q))
+        .toList();
+  }
+
+  @override
+  Future<AdminUser> setUserActive(int id, bool active, {String? note}) async {
+    final i = userList.indexWhere((u) => u.id == id);
+    final u = userList[i];
+    if (u.role == UserRole.admin) {
+      throw const ApiException("Admin accounts can't be changed here.", statusCode: 409);
+    }
+    if (!active && (note ?? '').trim().isEmpty) {
+      throw const ApiException('Give a reason.', statusCode: 400);
+    }
+    userList[i] = u.copyWith(isActive: active);
+    _log(active ? 'user_activated' : 'user_deactivated', 'user', id, u.fullName, note);
+    return userList[i];
+  }
+
+  @override
+  Future<List<AdminService>> services() async => List.of(serviceList);
+
+  void _checkName(String name, {int? exceptId}) {
+    if (serviceList.any((s) => s.name.toLowerCase() == name.trim().toLowerCase() && s.id != exceptId)) {
+      throw const ApiException(
+        'A service with this name already exists.',
+        statusCode: 409,
+        fieldErrors: {'name': 'A service with this name already exists.'},
+      );
+    }
+  }
+
+  @override
+  Future<AdminService> createService(ServiceInput input) async {
+    _checkName(input.name);
+    final s = AdminService(id: _nextId++, name: input.name.trim(), description: input.description, isActive: true);
+    serviceList.add(s);
+    _log('service_created', 'service', s.id, s.name, null);
+    return s;
+  }
+
+  @override
+  Future<AdminService> updateService(int id, ServiceInput input) async {
+    _checkName(input.name, exceptId: id);
+    final i = serviceList.indexWhere((s) => s.id == id);
+    final old = serviceList[i];
+    final s = AdminService(
+      id: id,
+      name: input.name.trim(),
+      description: input.description,
+      isActive: input.isActive,
+      garageCount: old.garageCount,
+    );
+    serviceList[i] = s;
+    _log(old.isActive && !s.isActive ? 'service_hidden' : 'service_updated', 'service', id, s.name, null);
+    return s;
   }
 }

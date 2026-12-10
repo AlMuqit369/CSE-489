@@ -1,0 +1,65 @@
+const { getPool } = require('./db');
+
+// Garage helpers shared by the owner/customer routes and the admin routes.
+
+function parseJson(value) {
+  if (value == null) return null;
+  if (typeof value === 'object') return value; // MySQL returns JSON as an object
+  try {
+    return JSON.parse(value); // MariaDB (XAMPP) returns it as text
+  } catch {
+    return null;
+  }
+}
+
+function toGarage(row, services = []) {
+  return {
+    id: row.id,
+    owner_user_id: row.owner_user_id,
+    name: row.name,
+    description: row.description,
+    business_phone: row.business_phone,
+    email: row.email,
+    whatsapp_number: row.whatsapp_number,
+    address: row.address,
+    area: row.area,
+    opening_hours: parseJson(row.opening_hours),
+    status: row.status,
+    average_rating: Number(row.average_rating),
+    status_note: row.status_note || null,
+    created_at: row.created_at,
+    services,
+  };
+}
+
+/**
+ * Loads offered services for the given garage ids, grouped by garage id.
+ * onlyAvailable: what customers see (hides services the garage switched off
+ * and services an admin removed from the catalogue).
+ */
+async function servicesFor(garageIds, { onlyAvailable = false } = {}) {
+  const grouped = new Map(garageIds.map((id) => [id, []]));
+  if (!garageIds.length) return grouped;
+
+  const [rows] = await getPool().query(
+    `SELECT gs.garage_id, gs.service_id, s.name, s.is_active AS catalogue_active, gs.starting_price, gs.estimated_minutes, gs.is_available
+       FROM garage_services gs
+       JOIN services s ON s.id = gs.service_id
+      WHERE gs.garage_id IN (?) ${onlyAvailable ? 'AND gs.is_available = 1 AND s.is_active = 1' : ''}
+      ORDER BY s.name`,
+    [garageIds],
+  );
+  for (const r of rows) {
+    grouped.get(r.garage_id).push({
+      service_id: r.service_id,
+      name: r.name,
+      starting_price: Number(r.starting_price),
+      estimated_minutes: r.estimated_minutes,
+      is_available: Boolean(r.is_available),
+      catalogue_active: Boolean(r.catalogue_active),
+    });
+  }
+  return grouped;
+}
+
+module.exports = { parseJson, toGarage, servicesFor };
