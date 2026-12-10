@@ -65,7 +65,8 @@ CREATE TABLE IF NOT EXISTS garages (
   status_note     VARCHAR(500)  NULL, -- admin's reason for a rejection or suspension
   verified_by     INT           NULL,
   verified_at     DATETIME      NULL,
-  average_rating  DECIMAL(3,2)  NOT NULL DEFAULT 0,
+  average_rating  DECIMAL(3,2)  NOT NULL DEFAULT 0, -- kept up to date from reviews
+  review_count    INT           NOT NULL DEFAULT 0,
   created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -339,6 +340,32 @@ CREATE TABLE IF NOT EXISTS payments (
   KEY idx_payments_invoice (invoice_id, status),
   CONSTRAINT fk_payments_invoice FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE,
   CONSTRAINT fk_payments_user FOREIGN KEY (recorded_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Feature: Reviews & ratings -------------------------------------------------
+-- After the car is delivered the customer rates the garage (1-5 stars) and
+-- may leave a comment. One review per booking; the garage can reply once
+-- (and edit its reply). garages.average_rating / review_count are recomputed
+-- whenever a review is written or changed.
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id               INT           NOT NULL AUTO_INCREMENT,
+  booking_id       INT           NOT NULL,
+  garage_id        INT           NOT NULL,
+  customer_user_id INT           NOT NULL,
+  rating           TINYINT       NOT NULL,
+  comment          VARCHAR(1000) NULL,
+  garage_reply     VARCHAR(1000) NULL,
+  replied_at       DATETIME      NULL,
+  created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       DATETIME      NULL, -- set when the customer edits the review
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_reviews_booking (booking_id),
+  KEY idx_reviews_garage (garage_id, created_at),
+  CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5),
+  CONSTRAINT fk_reviews_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE CASCADE,
+  CONSTRAINT fk_reviews_garage FOREIGN KEY (garage_id) REFERENCES garages (id) ON DELETE CASCADE,
+  CONSTRAINT fk_reviews_customer FOREIGN KEY (customer_user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Feature: Admin panel ------------------------------------------------------

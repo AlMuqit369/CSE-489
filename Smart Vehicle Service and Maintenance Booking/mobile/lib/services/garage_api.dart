@@ -1,5 +1,6 @@
 import '../models/garage.dart';
 import '../models/mechanic.dart';
+import '../models/review.dart';
 import 'api_client.dart';
 
 /// Garage endpoints for owners and customers. Tests swap in a fake.
@@ -24,6 +25,9 @@ abstract class GarageApi {
   // Customer
   Future<List<Garage>> search({String query = '', int? serviceId});
   Future<Garage> details(int id);
+
+  /// A garage's reviews, newest first. [stars] filters to one rating.
+  Future<ReviewPage> reviews(int garageId, {int offset = 0, int limit = 20, int? stars});
 }
 
 class HttpGarageApi implements GarageApi {
@@ -90,4 +94,12 @@ class HttpGarageApi implements GarageApi {
 
   @override
   Future<Garage> details(int id) async => _garage(await _client.get('/garages/$id'));
+
+  @override
+  Future<ReviewPage> reviews(int garageId, {int offset = 0, int limit = 20, int? stars}) async =>
+      ReviewPage.fromJson(await _client.get('/garages/$garageId/reviews', query: {
+        'offset': '$offset',
+        'limit': '$limit',
+        'stars': stars?.toString() ?? '',
+      }));
 }

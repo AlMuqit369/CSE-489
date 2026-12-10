@@ -5,6 +5,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { validateGarage, validateGarageServices, validateMechanic } = require('../validation');
 const { toGarage, servicesFor } = require('../garageData');
 const { logAction } = require('../audit');
+const { listReviews, reviewSummary } = require('../reviewData');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -284,12 +285,33 @@ router.get('/', async (req, res) => {
   const [rows] = await getPool().query(
     `SELECT g.* FROM garages g
       WHERE ${where.join(' AND ')}
-      ORDER BY g.average_rating DESC, g.name
+      ORDER BY g.average_rating DESC, g.review_count DESC, g.name
       LIMIT 100`,
     params,
   );
   const services = await servicesFor(rows.map((r) => r.id), { onlyAvailable: true });
   res.json({ garages: rows.map((r) => toGarage(r, services.get(r.id))) });
+});
+
+// GET /api/garages/:id/reviews?offset=0&limit=20&stars=5
+// Public reviews, newest first, with the average and the star breakdown. The
+// garage's owner also gets each review's booking id, to reply from it.
+router.get('/:id/reviews', async (req, res) => {
+  const db = getPool();
+  const [rows] = await db.query('SELECT id, owner_user_id, status FROM garages WHERE id = ? LIMIT 1', [req.params.id]);
+  const row = rows[0];
+  const isOwner = row && row.owner_user_id === req.auth.userId;
+  if (!row || (!isOwner && !VISIBLE_STATUSES.includes(row.status))) {
+    return res.status(404).json({ message: 'Garage not found.' });
+  }
+  const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
+  const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
+  const stars = [1, 2, 3, 4, 5].includes(Number(req.query.stars)) ? Number(req.query.stars) : null;
+  const [summary, page] = await Promise.all([
+    reviewSummary(db, row.id),
+    listReviews(db, row.id, { offset, limit, stars, withBooking: isOwner }),
+  ]);
+  return res.json({ summary, ...page });
 });
 
 // GET /api/garages/:id

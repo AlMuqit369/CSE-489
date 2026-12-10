@@ -26,6 +26,7 @@ function toGarage(row, services = []) {
     opening_hours: parseJson(row.opening_hours),
     status: row.status,
     average_rating: Number(row.average_rating),
+    review_count: Number(row.review_count || 0),
     status_note: row.status_note || null,
     created_at: row.created_at,
     services,

@@ -8,6 +8,7 @@ import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../reviews/review_widgets.dart';
 import 'garage_details_screen.dart';
 
 /// Customer tab: search garages by name/area and filter by service.
@@ -221,7 +222,9 @@ class GarageCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: AppColors.muted),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
+                RatingBadge(average: garage.averageRating, count: garage.reviewCount),
+                const SizedBox(height: 6),
                 Wrap(
                   spacing: 8,
                   runSpacing: 4,

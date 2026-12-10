@@ -6,8 +6,8 @@ Project smart_vehicle_service {
   IMPLEMENTED (matches backend/sql/schema.sql): users, vehicles, garages, services, garage_services,
   bookings, booking_status_history, audit_logs, inspections, inspection_findings, quotations,
   quotation_items, garage_mechanics, mechanic_assignments, repair_updates, invoices, invoice_items,
-  payments.
-  PLANNED (not built yet): reviews, service_history,
+  payments, reviews.
+  PLANNED (not built yet): service_history,
   maintenance_reminders, inventory_parts, inventory_transactions.
   '''
 }
@@ -182,7 +182,8 @@ Table garages {
   status_note varchar(500) [note: "Admin's reason for a rejection or suspension; cleared on verify"]
   verified_by int
   verified_at datetime
-  average_rating decimal(3,2) [not null, default: 0]
+  average_rating decimal(3,2) [not null, default: 0, note: 'recomputed from reviews']
+  review_count int [not null, default: 0]
   created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
   updated_at datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'ON UPDATE CURRENT_TIMESTAMP']
 
@@ -522,18 +523,33 @@ Ref fk_payments_invoice: payments.invoice_id > invoices.id [delete: cascade]
 Ref fk_payments_user: payments.recorded_by_user_id > users.id [delete: set null]
 
 // ---------------------------------------------------------------------------
-// PLANNED (not implemented yet)
+// IMPLEMENTED: Reviews & ratings
 // ---------------------------------------------------------------------------
 
 Table reviews {
   id int [pk, increment]
-  booking_id int [not null, unique, ref: > bookings.id]
-  customer_user_id int [not null, ref: > users.id]
-  garage_id int [not null, ref: > garages.id]
-  rating tinyint [not null]
-  comment text
-  created_at datetime [not null]
+  booking_id int [not null, unique, note: 'one review per delivered booking']
+  garage_id int [not null]
+  customer_user_id int [not null]
+  rating tinyint [not null, note: '1 to 5 (CHECK constraint)']
+  comment varchar(1000)
+  garage_reply varchar(1000)
+  replied_at datetime
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [note: 'set when the customer edits it (allowed for 30 days)']
+
+  Indexes {
+    (garage_id, created_at) [name: 'idx_reviews_garage']
+  }
 }
+
+Ref fk_reviews_booking: reviews.booking_id > bookings.id [delete: cascade]
+Ref fk_reviews_garage: reviews.garage_id > garages.id [delete: cascade]
+Ref fk_reviews_customer: reviews.customer_user_id > users.id [delete: cascade]
+
+// ---------------------------------------------------------------------------
+// PLANNED (not implemented yet)
+// ---------------------------------------------------------------------------
 
 Table service_history {
   id int [pk, increment]

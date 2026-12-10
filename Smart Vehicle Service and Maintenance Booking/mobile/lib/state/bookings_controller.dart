@@ -5,6 +5,7 @@ import '../models/booking.dart';
 import '../models/invoice.dart';
 import '../models/mechanic.dart';
 import '../models/quotation.dart';
+import '../models/review.dart';
 import '../services/api_client.dart';
 import '../services/booking_api.dart';
 
@@ -171,6 +172,15 @@ class BookingsController extends ChangeNotifier {
   /// Throws [ApiException].
   Future<Booking> payOnline(int id, PaymentMethod method, {bool simulateFailure = false}) async =>
       _keep(await _api.payOnline(id, method, simulateFailure: simulateFailure));
+
+  /// Throws [ApiException].
+  Future<Booking> submitReview(int id, ReviewInput input) async => _keep(await _api.submitReview(id, input));
+
+  /// Throws [ApiException].
+  Future<Booking> editReview(int id, ReviewInput input) async => _keep(await _api.editReview(id, input));
+
+  /// Throws [ApiException].
+  Future<Booking> replyToReview(int id, String reply) async => _keep(await _api.replyToReview(id, reply));
 
   Booking _keep(Booking b) {
     _upsert(b);

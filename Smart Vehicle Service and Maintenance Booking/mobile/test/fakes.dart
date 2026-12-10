@@ -5,6 +5,7 @@ import 'package:smart_vehicle_service/models/garage.dart';
 import 'package:smart_vehicle_service/models/invoice.dart';
 import 'package:smart_vehicle_service/models/mechanic.dart';
 import 'package:smart_vehicle_service/models/quotation.dart';
+import 'package:smart_vehicle_service/models/review.dart';
 import 'package:smart_vehicle_service/services/admin_api.dart';
 import 'package:smart_vehicle_service/services/booking_api.dart';
 import 'package:smart_vehicle_service/models/vehicle.dart';
@@ -63,10 +64,15 @@ class FakeVehicleApi implements VehicleApi {
 
 /// In-memory stand-in for /api/garages and /api/services.
 class FakeGarageApi implements GarageApi {
-  FakeGarageApi({this.mine, List<Garage>? others}) : others = others ?? [];
+  FakeGarageApi({this.mine, List<Garage>? others, List<Review>? reviews})
+      : others = others ?? [],
+        reviewList = reviews ?? [];
 
   Garage? mine;
   final List<Garage> others;
+
+  /// Every garage's reviews, newest first (the fake serves the same list for any garage).
+  final List<Review> reviewList;
 
   static const catalogue = [
     ServiceCategory(id: 1, name: 'Oil & filter change'),
@@ -118,6 +124,41 @@ class FakeGarageApi implements GarageApi {
 
   @override
   Future<Garage> details(int id) async => others.firstWhere((g) => g.id == id);
+
+  @override
+  Future<ReviewPage> reviews(int garageId, {int offset = 0, int limit = 20, int? stars}) async {
+    final counts = <int, int>{for (var s = 1; s <= 5; s++) s: reviewList.where((r) => r.rating == s).length};
+    final total = reviewList.length;
+    final sum = reviewList.fold<int>(0, (a, r) => a + r.rating);
+    final matching = reviewList.where((r) => stars == null || r.rating == stars).toList();
+    return ReviewPage(
+      summary: ReviewSummary(average: total == 0 ? 0 : sum / total, count: total, breakdown: counts),
+      reviews: matching.skip(offset).take(limit).toList(),
+      hasMore: matching.length > offset + limit,
+    );
+  }
+
+  /// A review as the API would list it.
+  static Review review({
+    int id = 1,
+    int rating = 5,
+    String? comment,
+    String customerName = 'Nadia R.',
+    String? reply,
+    int? bookingId,
+    DateTime? createdAt,
+  }) => Review(
+    id: id,
+    rating: rating,
+    comment: comment,
+    customerName: customerName,
+    serviceName: 'Brake service',
+    vehicle: 'Toyota Corolla',
+    createdAt: createdAt ?? DateTime(2026, 12, 1, 10),
+    reply: reply,
+    repliedAt: reply == null ? null : DateTime(2026, 12, 2, 10),
+    bookingId: bookingId,
+  );
 
   /// The garage's staff. Rafiq has one open job.
   List<Mechanic> staff = [
@@ -171,9 +212,17 @@ class FakeGarageApi implements GarageApi {
 /// In-memory stand-in for /api/bookings. [role] decides which status
 /// changes are allowed, like the real API.
 class FakeBookingApi implements BookingApi {
-  FakeBookingApi({this.role = 'customer', this.garages = const [], FakeVehicleApi? vehicles, List<Booking>? bookings})
-      : vehicles = vehicles ?? FakeVehicleApi(),
-        bookings = bookings ?? [];
+  FakeBookingApi({
+    this.role = 'customer',
+    this.garages = const [],
+    FakeVehicleApi? vehicles,
+    List<Booking>? bookings,
+    this.garageApi,
+  }) : vehicles = vehicles ?? FakeVehicleApi(),
+       bookings = bookings ?? [];
+
+  /// When set, replies to reviews also show up in its review list (by booking id).
+  final FakeGarageApi? garageApi;
 
   final String role;
   final List<Garage> garages;
@@ -303,6 +352,7 @@ class FakeBookingApi implements BookingApi {
     List<RepairUpdate> repairUpdates = const [],
     int? progressPercent,
     Invoice? invoice,
+    Review? review,
   }) {
     final s = start ?? DateTime.now().add(const Duration(days: 2));
     final b = Booking(
@@ -329,7 +379,8 @@ class FakeBookingApi implements BookingApi {
         mechanic: mechanic,
         repairUpdates: repairUpdates,
         progressPercent: progressPercent,
-        invoice: invoice);
+        invoice: invoice,
+        review: review);
   }
 
   static const _keep = Object();
@@ -385,6 +436,7 @@ class FakeBookingApi implements BookingApi {
     Object? mechanic = _keep,
     List<RepairUpdate>? repairUpdates,
     Object? invoice = _keep,
+    Object? review = _keep,
   }) {
     final updates = repairUpdates ?? b.repairUpdates;
     final withPercent = updates.where((u) => u.progressPercent != null);
@@ -392,7 +444,8 @@ class FakeBookingApi implements BookingApi {
         mechanic: identical(mechanic, _keep) ? b.mechanic : mechanic as BookingMechanic?,
         repairUpdates: updates,
         progressPercent: withPercent.isEmpty ? null : withPercent.first.progressPercent,
-        invoice: identical(invoice, _keep) ? b.invoice : invoice as Invoice?);
+        invoice: identical(invoice, _keep) ? b.invoice : invoice as Invoice?,
+        review: identical(review, _keep) ? b.review : review as Review?);
   }
 
   /// Copies [b] with a new status, history, report and quotations, and works
@@ -409,6 +462,7 @@ class FakeBookingApi implements BookingApi {
     List<RepairUpdate> repairUpdates = const [],
     int? progressPercent,
     Invoice? invoice,
+    Review? review,
   }) {
     final owner = role == 'garage_owner';
     final customer = role == 'customer';
@@ -471,6 +525,12 @@ class FakeBookingApi implements BookingApi {
       canVoidInvoice: owner && open && invoice.amountPaid == 0,
       canRecordPayment: owner && open,
       canPayOnline: customer && open,
+      review: review,
+      reviewRating: review?.rating,
+      canReview: customer && status == BookingStatus.delivered && review == null,
+      canEditReview:
+          customer && review != null && DateTime.now().difference(review.createdAt) < const Duration(days: 30),
+      canReplyReview: owner && review != null,
     );
   }
 
@@ -838,6 +898,93 @@ class FakeBookingApi implements BookingApi {
       createdAt: DateTime.now(),
     );
     return _replace(bookingId, (b) => _with(b, b.status, b.history, invoice: _pay(b.invoice!, p)));
+  }
+
+  int _nextReviewId = 1;
+  static String _stars(int n) => '$n star${n == 1 ? '' : 's'}';
+
+  static Review _copyReview(Review r, {int? rating, String? comment, DateTime? updatedAt, String? reply}) => Review(
+    id: r.id,
+    rating: rating ?? r.rating,
+    comment: comment ?? r.comment,
+    customerName: r.customerName,
+    serviceName: r.serviceName,
+    vehicle: r.vehicle,
+    createdAt: r.createdAt,
+    updatedAt: updatedAt ?? r.updatedAt,
+    reply: reply ?? r.reply,
+    repliedAt: reply != null ? DateTime.now() : r.repliedAt,
+    bookingId: r.bookingId,
+  );
+
+  static void _checkRating(ReviewInput input) {
+    if (input.rating < 1 || input.rating > 5) {
+      throw const ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'rating': 'Choose from 1 to 5 stars.'});
+    }
+  }
+
+  /// Last review the customer sent, as the app built it.
+  ReviewInput? lastReviewInput;
+
+  @override
+  Future<Booking> submitReview(int bookingId, ReviewInput input) async {
+    final b = bookings.firstWhere((x) => x.id == bookingId);
+    if (!b.canReview) throw const ApiException('You can review the garage once your vehicle is delivered.', statusCode: 409);
+    _checkRating(input);
+    lastReviewInput = input;
+    final comment = input.comment.trim();
+    final r = Review(
+      id: _nextReviewId++,
+      rating: input.rating,
+      comment: comment.isEmpty ? null : comment,
+      customerName: 'Alex M.',
+      serviceName: b.serviceName,
+      vehicle: b.vehicleName,
+      createdAt: DateTime.now(),
+    );
+    return _replace(bookingId, (b) => _with(b, b.status, [
+      ...b.history,
+      _entry(b.status, b.status, 'Rated the garage ${_stars(input.rating)}'),
+    ], review: r));
+  }
+
+  @override
+  Future<Booking> editReview(int bookingId, ReviewInput input) async {
+    final b = bookings.firstWhere((x) => x.id == bookingId);
+    if (!b.canEditReview) throw const ApiException('Reviews can only be changed for 30 days.', statusCode: 409);
+    _checkRating(input);
+    lastReviewInput = input;
+    final old = b.review!;
+    final comment = input.comment.trim();
+    final r = Review(
+      id: old.id,
+      rating: input.rating,
+      comment: comment.isEmpty ? null : comment,
+      customerName: old.customerName,
+      serviceName: old.serviceName,
+      vehicle: old.vehicle,
+      createdAt: old.createdAt,
+      updatedAt: DateTime.now(),
+      reply: old.reply,
+      repliedAt: old.repliedAt,
+    );
+    return _replace(bookingId, (b) => _with(b, b.status, [
+      ...b.history,
+      if (old.rating != input.rating)
+        _entry(b.status, b.status, 'Changed the rating from ${_stars(old.rating)} to ${_stars(input.rating)}'),
+    ], review: r));
+  }
+
+  @override
+  Future<Booking> replyToReview(int bookingId, String reply) async {
+    final found = bookings.where((x) => x.id == bookingId);
+    if (found.isEmpty) throw const ApiException('Booking not found.', statusCode: 404);
+    if (!found.first.canReplyReview) throw const ApiException('The customer has not reviewed this booking.', statusCode: 404);
+    final list = garageApi?.reviewList;
+    final i = list?.indexWhere((r) => r.bookingId == bookingId) ?? -1;
+    if (i >= 0) list![i] = _copyReview(list[i], reply: reply);
+    return _replace(bookingId, (b) => _with(b, b.status, b.history, review: _copyReview(b.review!, reply: reply)));
   }
 }
 

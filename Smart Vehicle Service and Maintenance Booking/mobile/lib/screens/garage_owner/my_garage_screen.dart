@@ -8,9 +8,12 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'garage_profile_form_screen.dart';
 import 'garage_services_screen.dart';
+import '../reviews/garage_reviews_screen.dart';
+import '../reviews/review_widgets.dart';
 import 'mechanics_screen.dart';
 
-/// Garage owner tab: set up the garage profile, its service menu and mechanics.
+/// Garage owner tab: set up the garage profile, its service menu and
+/// mechanics, and read and answer customer reviews.
 class MyGarageScreen extends StatefulWidget {
   const MyGarageScreen({super.key});
 
@@ -154,6 +157,33 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
                   ),
                 ),
                 Icon(Icons.chevron_right, color: AppColors.muted),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          AppCard(
+            key: const Key('garage-reviews'),
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => GarageReviewsScreen(garageId: g.id, garageName: g.name, canReply: true),
+              ));
+              if (mounted) _load(); // replies don't change the average, but new reviews may have come in
+            },
+            child: Row(
+              children: [
+                const Icon(Icons.reviews_outlined, color: AppColors.primary),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Customer reviews', style: TextStyle(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      RatingBadge(average: g.averageRating, count: g.reviewCount),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: AppColors.muted),
               ],
             ),
           ),

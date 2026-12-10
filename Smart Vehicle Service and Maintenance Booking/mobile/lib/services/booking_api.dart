@@ -1,6 +1,7 @@
 import '../models/booking.dart';
 import '../models/invoice.dart';
 import '../models/quotation.dart';
+import '../models/review.dart';
 import 'api_client.dart';
 
 /// Booking endpoints. Tests swap in a fake implementation.
@@ -43,6 +44,15 @@ abstract class BookingApi {
   /// money moves). With [simulateFailure] the gateway declines; the failed
   /// attempt is kept on the invoice.
   Future<Booking> payOnline(int bookingId, PaymentMethod method, {bool simulateFailure = false});
+
+  /// Customer: rates the garage once the car is delivered.
+  Future<Booking> submitReview(int bookingId, ReviewInput input);
+
+  /// Customer: changes their review (within 30 days).
+  Future<Booking> editReview(int bookingId, ReviewInput input);
+
+  /// Garage owner: replies to the review, or replaces the reply.
+  Future<Booking> replyToReview(int bookingId, String reply);
 }
 
 class HttpBookingApi implements BookingApi {
@@ -130,6 +140,18 @@ class HttpBookingApi implements BookingApi {
         'method': method.apiValue,
         'simulate': simulateFailure ? 'failure' : 'success',
       }));
+
+  @override
+  Future<Booking> submitReview(int bookingId, ReviewInput input) async =>
+      _booking(await _client.post('/bookings/$bookingId/review', input.toJson()));
+
+  @override
+  Future<Booking> editReview(int bookingId, ReviewInput input) async =>
+      _booking(await _client.put('/bookings/$bookingId/review', input.toJson()));
+
+  @override
+  Future<Booking> replyToReview(int bookingId, String reply) async =>
+      _booking(await _client.put('/bookings/$bookingId/review/reply', {'reply': reply.trim()}));
 
   @override
   Future<Booking> postRepairUpdate(int bookingId, String message, {int? progressPercent}) async => _booking(

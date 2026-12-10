@@ -3,13 +3,16 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/garage.dart';
+import '../../models/review.dart';
 import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../bookings/book_service_screen.dart';
+import '../reviews/garage_reviews_screen.dart';
+import '../reviews/review_widgets.dart';
 
-/// Public garage profile: contact details, hours and the service menu.
+/// Public garage profile: contact details, hours, the service menu and reviews.
 class GarageDetailsScreen extends StatefulWidget {
   const GarageDetailsScreen({super.key, required this.garageId, this.initial});
 
@@ -26,6 +29,9 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
   late Garage? _garage = widget.initial;
   String? _error;
 
+  /// The latest few reviews; null while loading or if they failed to load.
+  ReviewPage? _reviews;
+
   @override
   void initState() {
     super.initState();
@@ -33,13 +39,24 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
   }
 
   Future<void> _load() async {
+    final api = context.read<GarageApi>();
     try {
-      final g = await context.read<GarageApi>().details(widget.garageId);
+      final g = await api.details(widget.garageId);
       if (mounted) setState(() => _garage = g);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
+    try {
+      final page = await api.reviews(widget.garageId, limit: 3);
+      if (mounted) setState(() => _reviews = page);
+    } on ApiException {
+      // The profile still works without its reviews.
+    }
   }
+
+  void _allReviews(Garage g) => Navigator.of(context).push(
+    MaterialPageRoute(builder: (_) => GarageReviewsScreen(garageId: g.id, garageName: g.name)),
+  );
 
   void _copy(String label, String value) {
     Clipboard.setData(ClipboardData(text: value));
@@ -80,6 +97,7 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
                       _ServiceTile(service: s, onTap: () => _book(g, s.serviceId)),
                       const SizedBox(height: 8),
                     ],
+                  ..._reviewsSection(g),
                 ],
               ),
             ),
@@ -134,6 +152,11 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
               if (g.area != null) Text('·  ${g.area}', style: const TextStyle(color: Colors.white70)),
             ],
           ),
+          const SizedBox(height: 8),
+          InkWell(
+            onTap: g.hasReviews ? () => _allReviews(g) : null,
+            child: RatingBadge(average: g.averageRating, count: g.reviewCount, onDark: true),
+          ),
           if (g.description != null && g.description!.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(g.description!, style: const TextStyle(color: Colors.white)),
@@ -141,6 +164,40 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
         ],
       ),
     );
+  }
+
+  List<Widget> _reviewsSection(Garage g) {
+    final page = _reviews;
+    if (page == null) return const [];
+    return [
+      const SizedBox(height: 24),
+      Row(
+        children: [
+          Expanded(child: Text('Reviews', style: Theme.of(context).textTheme.titleMedium)),
+          if (page.summary.count > page.reviews.length)
+            TextButton(
+              key: const Key('garage-all-reviews'),
+              onPressed: () => _allReviews(g),
+              child: Text('See all ${page.summary.count}'),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      if (page.summary.count == 0)
+        const AppCard(
+          child: Text(
+            'No reviews yet. Customers can rate the garage after their vehicle is delivered.',
+            style: TextStyle(color: AppColors.muted),
+          ),
+        )
+      else ...[
+        ReviewSummaryCard(summary: page.summary),
+        for (final r in page.reviews) ...[
+          const SizedBox(height: 10),
+          ReviewTile(review: r),
+        ],
+      ],
+    ];
   }
 
   Widget _contact(Garage g) {

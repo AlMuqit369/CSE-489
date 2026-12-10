@@ -13,6 +13,7 @@ import '../../state/bookings_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/reason_dialog.dart';
+import '../reviews/review_widgets.dart';
 import 'inspection_form_screen.dart';
 import 'invoice_builder_screen.dart';
 import 'invoice_widgets.dart';
@@ -279,6 +280,25 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     },
   );
 
+  /// Customer: rate the garage (from a tapped star) or change the review.
+  Future<void> _review(Booking b, {int rating = 0}) async {
+    final editing = b.review != null;
+    final input = await askReview(context, garageName: b.garageName, initial: b.review, rating: rating);
+    if (input == null || !mounted) return;
+    final c = context.read<BookingsController>();
+    await _run(
+      () => editing ? c.editReview(b.id, input) : c.submitReview(b.id, input),
+      (_) => editing ? 'Review updated' : 'Thanks for your review!',
+    );
+  }
+
+  /// Garage owner: reply to the customer's review.
+  Future<void> _replyToReview(Booking b) async {
+    final reply = await askReply(context, initial: b.review?.reply);
+    if (reply == null || !mounted) return;
+    await _run(() => context.read<BookingsController>().replyToReview(b.id, reply), (_) => 'Reply posted');
+  }
+
   /// Runs a booking change, shows the result or the error.
   Future<void> _run(Future<Booking> Function() action, String Function(Booking) done) async {
     setState(() => _busy = true);
@@ -346,6 +366,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   ..._quotationSection(b, isStaff),
                   ..._progressSection(b),
                   ..._invoiceSection(b, role),
+                  ..._reviewSection(b, role),
                   if (b.nextStatuses.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     _actions(b),
@@ -534,6 +555,59 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     ];
   }
 
+  List<Widget> _reviewSection(Booking b, UserRole? role) {
+    final review = b.review;
+    if (review == null && !b.canReview) return const [];
+    final isCustomer = role == UserRole.customer;
+    if (review == null) {
+      return [
+        _sectionTitle('Rate your service'),
+        AppCard(
+          key: const Key('review-prompt'),
+          child: Column(
+            children: [
+              Text(
+                'How was your service at ${b.garageName}?',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              StarPicker(value: 0, onChanged: _busy ? (_) {} : (stars) => _review(b, rating: stars)),
+              const Text(
+                'Your rating helps other drivers choose a garage.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+    Widget? footer;
+    if (b.canEditReview || b.canReplyReview) {
+      footer = Align(
+        alignment: Alignment.centerRight,
+        child: b.canEditReview
+            ? TextButton.icon(
+                key: const Key('review-edit'),
+                onPressed: _busy ? null : () => _review(b),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('Edit review'),
+              )
+            : TextButton.icon(
+                key: const Key('review-reply'),
+                onPressed: _busy ? null : () => _replyToReview(b),
+                icon: Icon(review.hasReply ? Icons.edit_outlined : Icons.reply, size: 18),
+                label: Text(review.hasReply ? 'Edit reply' : 'Reply'),
+              ),
+      );
+    }
+    return [
+      _sectionTitle(isCustomer ? 'Your review' : 'Customer review'),
+      ReviewTile(review: review, showAuthor: !isCustomer, footer: footer),
+    ];
+  }
+
   List<Widget> _inspectionSection(Booking b, UserRole? role) {
     final report = b.inspection;
     if (report == null && !b.canEditInspection) return const [];
@@ -679,6 +753,8 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     if (isOwner && inv?.status == InvoiceStatus.paid && b.status != BookingStatus.delivered) {
       return 'Paid. Hand the vehicle back';
     }
+    if (b.canReview) return 'Rate your service';
+    if (isOwner && b.review != null && !b.review!.hasReply) return 'The customer left a review: reply to it';
     if (!isOwner && b.respondableQuotationId != null) return 'Review the quotation below and approve it';
     if (isOwner && b.status == BookingStatus.inspection && b.inspection == null) return 'Write the inspection report';
     if (isOwner && b.status == BookingStatus.inspection) return 'Send the quotation to the customer';

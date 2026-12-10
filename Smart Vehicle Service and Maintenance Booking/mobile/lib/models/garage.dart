@@ -79,6 +79,7 @@ class Garage {
     this.opensAt,
     this.closesAt,
     this.averageRating = 0,
+    this.reviewCount = 0,
     this.statusNote,
     this.services = const [],
   });
@@ -100,7 +101,13 @@ class Garage {
   /// The admin's reason when the garage was rejected or suspended.
   final String? statusNote;
   final double averageRating;
+  final int reviewCount;
   final List<OfferedService> services;
+
+  bool get hasReviews => reviewCount > 0;
+
+  /// "4.5" (one decimal place).
+  String get ratingLabel => averageRating.toStringAsFixed(1);
 
   bool get isVerified => status == GarageStatus.verified;
 
@@ -128,6 +135,7 @@ class Garage {
       closesAt: hours is Map ? hours['closes_at'] as String? : null,
       status: GarageStatus.fromApi(json['status'] as String?),
       averageRating: (json['average_rating'] as num?)?.toDouble() ?? 0,
+      reviewCount: (json['review_count'] as num?)?.toInt() ?? 0,
       statusNote: json['status_note'] as String?,
       services: (json['services'] as List? ?? const [])
           .map((s) => OfferedService.fromJson(s as Map<String, dynamic>))

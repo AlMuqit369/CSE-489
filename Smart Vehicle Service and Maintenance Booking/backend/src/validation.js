@@ -409,7 +409,30 @@ function validatePayment(body, balance) {
   return { errors, value: { amount: round2(amount), method, reference: reference || null, note: note || null } };
 }
 
+// --- Reviews & ratings ------------------------------------------------------
+
+/** A customer's review: 1-5 whole stars and an optional comment. */
+function validateReview(body) {
+  const errors = {};
+  const rating = Number(body.rating);
+  const comment = String(body.comment ?? '').trim();
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) errors.rating = 'Choose from 1 to 5 stars.';
+  if (comment.length > 1000) errors.comment = 'Keep the review under 1000 characters.';
+  return { errors, value: { rating, comment: comment || null } };
+}
+
+/** The garage's public reply to a review. */
+function validateReviewReply(body) {
+  const errors = {};
+  const reply = String(body.reply ?? '').trim();
+  if (reply.length < 2) errors.reply = 'Write a reply.';
+  else if (reply.length > 1000) errors.reply = 'Keep the reply under 1000 characters.';
+  return { errors, value: { reply } };
+}
+
 module.exports = {
+  validateReview,
+  validateReviewReply,
   validateInvoice,
   validatePayment,
   PAYMENT_METHODS,

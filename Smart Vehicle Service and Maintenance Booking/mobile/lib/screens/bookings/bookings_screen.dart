@@ -173,6 +173,18 @@ class BookingCard extends StatelessWidget {
                         '${b.progressPercent}% done',
                         style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w600),
                       ),
+                    if (b.reviewRating != null)
+                      Row(
+                        key: const Key('booking-card-rating'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.star_rounded, size: 14, color: AppColors.accent),
+                          Text(
+                            '${b.reviewRating}',
+                            style: const TextStyle(fontSize: 12, color: AppColors.primaryDark, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
                 if (showMechanic && b.mechanic != null && b.status.isActive) ...[

@@ -36,6 +36,7 @@ async function initDatabase() {
 // change a table that already exists, so older databases get them here.
 const ADDED_COLUMNS = [
   ['garages', 'status_note', 'VARCHAR(500) NULL AFTER status'],
+  ['garages', 'review_count', 'INT NOT NULL DEFAULT 0 AFTER average_rating'],
 ];
 
 async function addMissingColumns(conn, database) {

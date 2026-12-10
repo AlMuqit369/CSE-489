@@ -4,6 +4,7 @@ import '../theme/app_theme.dart';
 import 'invoice.dart';
 import 'mechanic.dart';
 import 'quotation.dart';
+import 'review.dart';
 import 'vehicle.dart';
 
 enum BookingStatus {
@@ -117,6 +118,11 @@ class Booking {
     this.canVoidInvoice = false,
     this.canRecordPayment = false,
     this.canPayOnline = false,
+    this.reviewRating,
+    this.review,
+    this.canReview = false,
+    this.canEditReview = false,
+    this.canReplyReview = false,
   });
 
   final int id;
@@ -189,6 +195,21 @@ class Booking {
   /// Customer: can pay the balance through the sandbox gateway.
   final bool canPayOnline;
 
+  /// Stars the customer gave (also in the booking list), or null.
+  final int? reviewRating;
+
+  /// The customer's review with the garage's reply (details endpoint only).
+  final Review? review;
+
+  /// Customer: the car is delivered and not reviewed yet.
+  final bool canReview;
+
+  /// Customer: still inside the 30-day edit window.
+  final bool canEditReview;
+
+  /// Garage owner: can reply to (or change the reply to) the review.
+  final bool canReplyReview;
+
   Quotation? get latestQuotation => quotations.isEmpty ? null : quotations.first;
 
   /// The quotation that currently sets the price (latest approved one).
@@ -255,6 +276,11 @@ class Booking {
       canVoidInvoice: json['can_void_invoice'] as bool? ?? false,
       canRecordPayment: json['can_record_payment'] as bool? ?? false,
       canPayOnline: json['can_pay_online'] as bool? ?? false,
+      reviewRating: (json['review_rating'] as num?)?.toInt(),
+      review: json['review'] == null ? null : Review.fromJson(json['review'] as Map<String, dynamic>),
+      canReview: json['can_review'] as bool? ?? false,
+      canEditReview: json['can_edit_review'] as bool? ?? false,
+      canReplyReview: json['can_reply_review'] as bool? ?? false,
     );
   }
 }

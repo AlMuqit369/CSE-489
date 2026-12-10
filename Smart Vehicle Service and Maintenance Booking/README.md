@@ -134,6 +134,22 @@ Garage status rules: `pending → verified|rejected`, `verified → suspended`, 
 
 Bookings now include `invoice_status`, `invoice_total` and `invoice_balance`; the details add `invoice` (lines and payments), `invoice_draft`, `can_create_invoice`, `can_void_invoice`, `can_record_payment` and `can_pay_online`.
 
+**Feature 9 – Reviews & ratings**
+- Customer: once the vehicle is **delivered**, the booking shows **Rate your service**. Tap a star (1–5) and optionally write a comment. One review per booking; it can be **edited for 30 days**. Reviews show the first name and initial only ("Demo C.").
+- The garage's **average rating** and **review count** are recomputed on every review or edit. They appear on the garage card in *Find a garage* ("★ 4.5 · 12 reviews", or "New · no reviews yet") and in the garage header, as in the design. Search results are sorted by rating.
+- Garage details show a **star breakdown** (5★ … 1★ bars) and the latest three reviews; **See all** opens every review, newest first, with a star filter and paging.
+- Garage owner: *My garage → Customer reviews* lists every review with **Reply** / **Edit reply**; the reply also appears on the booking and under the review on the public profile.
+- The booking list shows the stars given, and the timeline records "Rated the garage 4 stars" and rating changes.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| POST | `/api/bookings/:id/review` `{rating: 1-5, comment}` | that customer, once delivered |
+| PUT | `/api/bookings/:id/review` `{rating, comment}` | that customer, within 30 days |
+| PUT | `/api/bookings/:id/review/reply` `{reply}` | the garage owner |
+| GET | `/api/garages/:id/reviews?offset=0&limit=20&stars=5` | anyone signed in (the owner also gets each review's `booking_id`) |
+
+Garages now include `review_count`. Bookings include `review_rating`; the details add `review`, `can_review`, `can_edit_review` and `can_reply_review`.
+
 ## 1. Start MySQL (XAMPP)
 
 1. Install XAMPP from https://www.apachefriends.org/download.html

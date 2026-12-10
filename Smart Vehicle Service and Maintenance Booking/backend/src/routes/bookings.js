@@ -8,9 +8,12 @@ const {
   validatePayment,
   validateQuotation,
   validateRepairUpdate,
+  validateReview,
+  validateReviewReply,
 } = require('../validation');
 const { effectiveStatus, loadInspection, loadQuotations } = require('../quotationData');
 const { invoiceDraft, loadInvoice } = require('../invoiceData');
+const { REVIEW_EDIT_DAYS, loadReview, refreshGarageRating } = require('../reviewData');
 
 // Service booking: customers book a garage service for one of their vehicles;
 // garage owners accept, reject, start and complete bookings.
@@ -23,6 +26,9 @@ const { invoiceDraft, loadInvoice } = require('../invoiceData');
 // Mechanics: the garage owner assigns a mechanic, who accepts or declines the
 // job, inspects, starts and completes the repair and posts progress updates.
 // The owner then marks the car ready for pickup and delivered.
+//
+// Reviews: once the car is delivered the customer rates the garage; the
+// garage can reply.
 const router = express.Router();
 router.use(requireAuth);
 
@@ -201,7 +207,8 @@ const SELECT_BOOKING = `
            WHERE ru.booking_id = b.id AND ru.progress_percent IS NOT NULL
            ORDER BY ru.id DESC LIMIT 1) AS progress_percent,
          inv.id AS invoice_id, inv.invoice_number, inv.status AS invoice_status,
-         inv.total_amount AS invoice_total, inv.amount_paid AS invoice_paid
+         inv.total_amount AS invoice_total, inv.amount_paid AS invoice_paid,
+         rv.id AS review_id, rv.rating AS review_rating
     FROM bookings b
     JOIN garages g  ON g.id = b.garage_id
     JOIN vehicles v ON v.id = b.vehicle_id
@@ -213,7 +220,8 @@ const SELECT_BOOKING = `
     LEFT JOIN users mu ON mu.id = ma.mechanic_user_id
     LEFT JOIN invoices inv ON inv.id = (
          SELECT i.id FROM invoices i WHERE i.booking_id = b.id AND i.status <> 'void'
-          ORDER BY i.id DESC LIMIT 1)`;
+          ORDER BY i.id DESC LIMIT 1)
+    LEFT JOIN reviews rv ON rv.booking_id = b.id`;
 
 const isCustomerOf = (row, auth) => auth.role === 'customer' && row.customer_user_id === auth.userId;
 const isGarageOf = (row, auth) => auth.role === 'garage_owner' && row.garage_owner_id === auth.userId;
@@ -276,6 +284,7 @@ function toBooking(row, auth, history) {
       auth.role === 'mechanic' || row.invoice_total == null
         ? null
         : Math.round((Number(row.invoice_total) - Number(row.invoice_paid)) * 100) / 100,
+    review_rating: row.review_rating == null ? null : Number(row.review_rating),
     next_statuses: nextStatuses(row, auth),
   };
   if (history) out.history = history;
@@ -291,13 +300,14 @@ async function detailed(conn, row, auth) {
   const isCustomer = isCustomerOf(row, auth);
   const working = isWorkingMechanic(row, auth);
   const canCreateInvoice = isOwner && !row.invoice_id && INVOICABLE.includes(row.status);
-  const [history, inspection, quotations, updates, invoice, draft] = await Promise.all([
+  const [history, inspection, quotations, updates, invoice, draft, review] = await Promise.all([
     historyFor(conn, row.id),
     loadInspection(conn, row.id),
     loadQuotations(conn, row.id),
     repairUpdatesFor(conn, row.id),
     isOwner || isCustomer ? loadInvoice(conn, row.id) : null,
     canCreateInvoice ? invoiceDraft(conn, row) : null,
+    row.review_id ? loadReview(conn, row.id) : null,
   ]);
   const latest = quotations[0];
   const payable = Boolean(invoice) && PAYABLE_INVOICE.includes(invoice.status);
@@ -313,6 +323,10 @@ async function detailed(conn, row, auth) {
     can_void_invoice: isOwner && payable && invoice.amount_paid === 0,
     can_record_payment: isOwner && payable,
     can_pay_online: isCustomer && payable,
+    review: review ? review.review : null,
+    can_review: isCustomer && row.status === 'delivered' && !review,
+    can_edit_review: isCustomer && Boolean(review) && review.editable,
+    can_reply_review: isOwner && Boolean(review),
     can_edit_inspection: (isOwner || working) && row.status === 'inspection',
     can_assign_mechanic: isOwner && ASSIGNABLE.includes(row.status),
     can_respond_assignment:
@@ -998,6 +1012,70 @@ router.post('/:id/invoice/pay', requireRole('customer'), async (req, res) => {
       reference,
       note: null,
     });
+    return null;
+  });
+});
+
+// --- Reviews & ratings --------------------------------------------------------
+
+const stars = (n) => `${n} star${n === 1 ? '' : 's'}`;
+
+// POST /api/bookings/:id/review   (the customer, once the car is delivered)
+// body: { rating: 1-5, comment }
+router.post('/:id/review', requireRole('customer'), async (req, res) => {
+  const { errors, value } = validateReview(req.body || {});
+  if (Object.keys(errors).length) return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!isCustomerOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    if (row.status !== 'delivered') return [409, { message: 'You can review the garage once your vehicle is delivered.' }];
+    if (row.review_id) return [409, { message: 'You already reviewed this booking. Edit your review instead.' }];
+    await conn.query(
+      'INSERT INTO reviews (booking_id, garage_id, customer_user_id, rating, comment) VALUES (?, ?, ?, ?, ?)',
+      [row.id, row.garage_id, req.auth.userId, value.rating, value.comment],
+    );
+    await refreshGarageRating(conn, row.garage_id);
+    await addHistory(conn, row.id, req.auth.userId, row.status, row.status, `Rated the garage ${stars(value.rating)}`);
+    return null;
+  });
+});
+
+// PUT /api/bookings/:id/review   (the customer, within REVIEW_EDIT_DAYS of posting)
+// body: { rating: 1-5, comment }
+router.put('/:id/review', requireRole('customer'), async (req, res) => {
+  const { errors, value } = validateReview(req.body || {});
+  if (Object.keys(errors).length) return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!isCustomerOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    const current = row.review_id ? await loadReview(conn, row.id) : null;
+    if (!current) return [404, { message: 'There is no review to edit.' }];
+    if (!current.editable) return [409, { message: `Reviews can only be changed for ${REVIEW_EDIT_DAYS} days.` }];
+    await conn.query('UPDATE reviews SET rating = ?, comment = ?, updated_at = NOW() WHERE id = ?', [
+      value.rating,
+      value.comment,
+      row.review_id,
+    ]);
+    await refreshGarageRating(conn, row.garage_id);
+    if (current.review.rating !== value.rating) {
+      await addHistory(conn, row.id, req.auth.userId, row.status, row.status,
+        `Changed the rating from ${stars(current.review.rating)} to ${stars(value.rating)}`);
+    }
+    return null;
+  });
+});
+
+// PUT /api/bookings/:id/review/reply   (the garage owner)   body: { reply }
+// The reply is shown under the review on the garage's profile. Sending it
+// again replaces it.
+router.put('/:id/review/reply', requireRole('garage_owner'), async (req, res) => {
+  const { errors, value } = validateReviewReply(req.body || {});
+  if (Object.keys(errors).length) return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+
+  return withLockedBooking(req, res, async (conn, row) => {
+    if (!isGarageOf(row, req.auth)) return [404, { message: 'Booking not found.' }];
+    if (!row.review_id) return [404, { message: 'The customer has not reviewed this booking.' }];
+    await conn.query('UPDATE reviews SET garage_reply = ?, replied_at = NOW() WHERE id = ?', [value.reply, row.review_id]);
     return null;
   });
 });
