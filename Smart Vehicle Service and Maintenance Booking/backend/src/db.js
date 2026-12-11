@@ -20,6 +20,7 @@ async function initDatabase() {
       .replaceAll('smart_vehicle_service', database);
     await admin.query(schema);
     await addMissingColumns(admin, database);
+    await allowBranches(admin, database);
   } finally {
     await admin.end();
   }
@@ -51,6 +52,20 @@ async function addMissingColumns(conn, database) {
     if (!rows.length) {
       await conn.query(`ALTER TABLE \`${database}\`.\`${table}\` ADD COLUMN \`${column}\` ${definition}`);
     }
+  }
+}
+
+// The first release allowed one garage per owner (UNIQUE uq_garages_owner).
+// Owners can now open branches, so older databases swap it for a plain index.
+async function allowBranches(conn, database) {
+  const [rows] = await conn.query(
+    'SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = ?',
+    [database, 'garages', 'uq_garages_owner'],
+  );
+  if (rows.length) {
+    await conn.query(
+      `ALTER TABLE \`${database}\`.garages ADD KEY idx_garages_owner (owner_user_id), DROP INDEX uq_garages_owner`,
+    );
   }
 }
 

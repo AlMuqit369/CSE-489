@@ -1,3 +1,5 @@
+import 'geo.dart';
+
 /// An entry in the platform's service catalogue (e.g. "Oil & filter change").
 class ServiceCategory {
   const ServiceCategory({required this.id, required this.name, this.description});
@@ -82,6 +84,8 @@ class Garage {
     this.reviewCount = 0,
     this.statusNote,
     this.services = const [],
+    this.location,
+    this.distanceKm,
   });
 
   final int id;
@@ -104,6 +108,14 @@ class Garage {
   final int reviewCount;
   final List<OfferedService> services;
 
+  /// Where the garage is on the map, or null if the owner hasn't set it.
+  final GeoPoint? location;
+
+  /// From the customer's position, when the search was sent one.
+  final double? distanceKm;
+
+  String? get distanceLabel => distanceKm == null ? null : '${formatDistance(distanceKm!)} away';
+
   bool get hasReviews => reviewCount > 0;
 
   /// "4.5" (one decimal place).
@@ -120,8 +132,18 @@ class Garage {
   String? get openingHoursLabel =>
       opensAt != null && closesAt != null ? '$opensAt – $closesAt' : null;
 
+  /// A copy with [distanceKm] set (kept when details are reloaded without a position).
+  Garage withDistance(double? km) => Garage(
+    id: id, name: name, businessPhone: businessPhone, address: address, status: status, description: description,
+    email: email, whatsappNumber: whatsappNumber, area: area, opensAt: opensAt, closesAt: closesAt,
+    averageRating: averageRating, reviewCount: reviewCount, statusNote: statusNote, services: services,
+    location: location, distanceKm: km,
+  );
+
   factory Garage.fromJson(Map<String, dynamic> json) {
     final hours = json['opening_hours'];
+    final lat = (json['latitude'] as num?)?.toDouble();
+    final lng = (json['longitude'] as num?)?.toDouble();
     return Garage(
       id: (json['id'] as num).toInt(),
       name: json['name'] as String? ?? '',
@@ -137,6 +159,8 @@ class Garage {
       averageRating: (json['average_rating'] as num?)?.toDouble() ?? 0,
       reviewCount: (json['review_count'] as num?)?.toInt() ?? 0,
       statusNote: json['status_note'] as String?,
+      location: lat == null || lng == null ? null : GeoPoint(lat, lng),
+      distanceKm: (json['distance_km'] as num?)?.toDouble(),
       services: (json['services'] as List? ?? const [])
           .map((s) => OfferedService.fromJson(s as Map<String, dynamic>))
           .toList(),
@@ -156,10 +180,12 @@ class GarageProfileInput {
     this.area,
     this.opensAt,
     this.closesAt,
+    this.location,
   });
 
   final String name;
   final String businessPhone;
+  final GeoPoint? location;
   final String address;
   final String? description;
   final String? email;
@@ -178,5 +204,7 @@ class GarageProfileInput {
         'area': area?.trim() ?? '',
         'opens_at': opensAt ?? '',
         'closes_at': closesAt ?? '',
+        'latitude': location?.latitude,
+        'longitude': location?.longitude,
       };
 }

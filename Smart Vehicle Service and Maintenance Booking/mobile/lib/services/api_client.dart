@@ -39,6 +39,10 @@ class ApiClient {
   /// Called when the server rejects the token (HTTP 401) on a signed-in request.
   void Function()? onUnauthorized;
 
+  /// The branch a garage owner with several garages is working on. Sent as
+  /// X-Garage-Id; the API uses the owner's first garage when it is null.
+  int? garageId;
+
   Future<Map<String, dynamic>> get(String path, {String? token, Map<String, String>? query}) {
     return _send(() => _http.get(_uri(path, query), headers: _headers(token)), token);
   }
@@ -82,6 +86,7 @@ class ApiClient {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',
+      if (garageId != null) 'X-Garage-Id': '$garageId',
     };
   }
 

@@ -2,6 +2,7 @@ import 'package:smart_vehicle_service/models/admin.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/booking.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
+import 'package:smart_vehicle_service/models/geo.dart';
 import 'package:smart_vehicle_service/models/inventory.dart';
 import 'package:smart_vehicle_service/models/invoice.dart';
 import 'package:smart_vehicle_service/models/maintenance.dart';
@@ -14,6 +15,8 @@ import 'package:smart_vehicle_service/models/vehicle.dart';
 import 'package:smart_vehicle_service/services/api_client.dart';
 import 'package:smart_vehicle_service/services/garage_api.dart';
 import 'package:smart_vehicle_service/services/inventory_api.dart';
+import 'package:smart_vehicle_service/services/links.dart';
+import 'package:smart_vehicle_service/services/location_service.dart';
 import 'package:smart_vehicle_service/services/vehicle_api.dart';
 
 /// In-memory stand-in for /api/vehicles, with service history and reminders.
@@ -406,23 +409,64 @@ class FakeGarageApi implements GarageApi {
   @override
   Future<Garage?> myGarage() async => mine;
 
+  /// Every branch the owner runs; [mine] is the one being worked on.
+  late final List<Garage> branchList = [?mine];
+
+  /// The id passed to the last [useBranch] call.
+  int? activeBranch;
+  int _nextBranchId = 200;
+
+  Garage _fromInput(GarageProfileInput i, {required int id, required GarageStatus status, List<OfferedService> services = const []}) =>
+      Garage(
+        id: id,
+        name: i.name.trim(),
+        businessPhone: i.businessPhone.trim(),
+        whatsappNumber: (i.whatsappNumber ?? '').trim().isEmpty ? null : i.whatsappNumber!.trim(),
+        address: i.address.trim(),
+        area: (i.area ?? '').trim().isEmpty ? null : i.area!.trim(),
+        status: status,
+        services: services,
+        location: i.location,
+      );
+
+  void _replaceMine(Garage g) {
+    final at = branchList.indexWhere((b) => b.id == g.id);
+    at < 0 ? branchList.add(g) : branchList[at] = g;
+    mine = g;
+  }
+
+  @override
+  Future<List<Garage>> branches() async => List.of(branchList);
+
+  @override
+  Future<Garage> openBranch(GarageProfileInput i) async {
+    if (i.location == null) {
+      throw const ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'location': 'Set the branch location on the map.'});
+    }
+    final g = _fromInput(i, id: _nextBranchId++, status: GarageStatus.pending);
+    branchList.add(g);
+    return g;
+  }
+
+  @override
+  void useBranch(int? garageId) {
+    activeBranch = garageId;
+    final found = branchList.where((b) => b.id == garageId);
+    if (found.isNotEmpty) mine = found.first;
+  }
+
   @override
   Future<Garage> saveMyGarage(GarageProfileInput i) async {
-    return mine = Garage(
-      id: 99,
-      name: i.name.trim(),
-      businessPhone: i.businessPhone.trim(),
-      address: i.address.trim(),
-      area: (i.area ?? '').trim().isEmpty ? null : i.area!.trim(),
-      status: GarageStatus.pending,
-      services: mine?.services ?? const [],
-    );
+    final g = _fromInput(i, id: mine?.id ?? 99, status: GarageStatus.pending, services: mine?.services ?? const []);
+    _replaceMine(g);
+    return g;
   }
 
   @override
   Future<Garage> saveMyServices(List<OfferedService> services) async {
     final g = mine!;
-    return mine = Garage(
+    final updated = Garage(
       id: g.id,
       name: g.name,
       businessPhone: g.businessPhone,
@@ -430,20 +474,32 @@ class FakeGarageApi implements GarageApi {
       area: g.area,
       status: g.status,
       services: services,
+      location: g.location,
     );
+    _replaceMine(updated);
+    return updated;
   }
 
   @override
-  Future<List<Garage>> search({String query = '', int? serviceId}) async {
+  Future<List<Garage>> search({String query = '', int? serviceId, GeoPoint? near, double? maxKm, bool byRating = false}) async {
     final q = query.trim().toLowerCase();
-    return others
+    final found = others
         .where((g) => q.isEmpty || g.name.toLowerCase().contains(q) || (g.area ?? '').toLowerCase().contains(q))
         .where((g) => serviceId == null || g.services.any((s) => s.serviceId == serviceId))
+        .map((g) => near == null || g.location == null ? g : g.withDistance(near.distanceTo(g.location!)))
+        .where((g) => near == null || maxKm == null || (g.distanceKm != null && g.distanceKm! <= maxKm))
         .toList();
+    if (near != null && !byRating) {
+      found.sort((a, b) => (a.distanceKm ?? double.infinity).compareTo(b.distanceKm ?? double.infinity));
+    }
+    return found;
   }
 
   @override
-  Future<Garage> details(int id) async => others.firstWhere((g) => g.id == id);
+  Future<Garage> details(int id, {GeoPoint? near}) async {
+    final g = others.firstWhere((g) => g.id == id);
+    return near == null || g.location == null ? g : g.withDistance(near.distanceTo(g.location!));
+  }
 
   @override
   Future<ReviewPage> reviews(int garageId, {int offset = 0, int limit = 20, int? stars}) async {
@@ -1750,5 +1806,33 @@ class FakeInventoryApi implements InventoryApi {
       );
     }
     return part(id);
+  }
+}
+
+/// The phone's position for tests: [here], or an error like a denied permission.
+class FakeLocationService implements LocationService {
+  FakeLocationService({this.here, this.error});
+
+  GeoPoint? here;
+  String? error;
+  int calls = 0;
+
+  @override
+  Future<GeoPoint> current() async {
+    calls++;
+    if (error != null) throw LocationException(error!);
+    return here ?? GeoPoint.dhaka;
+  }
+}
+
+/// Records the links the app tried to open (directions, WhatsApp, calls).
+class FakeLinks implements Links {
+  final List<Uri> opened = [];
+  bool works = true;
+
+  @override
+  Future<bool> open(Uri uri) async {
+    opened.add(uri);
+    return works;
   }
 }

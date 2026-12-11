@@ -35,7 +35,9 @@ async function requireAuth(req, res, next) {
     return res.status(401).json({ message: 'This account has been deactivated. Contact support.' });
   }
 
-  req.auth = { userId: user.id, role: user.role };
+  // Garage owners with several branches say which one they are working on.
+  const garageId = Number.parseInt(req.get('x-garage-id'), 10);
+  req.auth = { userId: user.id, role: user.role, garageId: garageId > 0 ? garageId : null };
   return next();
 }
 

@@ -24,6 +24,9 @@ function toGarage(row, services = []) {
     address: row.address,
     area: row.area,
     opening_hours: parseJson(row.opening_hours),
+    latitude: row.latitude == null ? null : Number(row.latitude),
+    longitude: row.longitude == null ? null : Number(row.longitude),
+    distance_km: row.distance_km == null ? null : Math.round(Number(row.distance_km) * 10) / 10,
     status: row.status,
     average_rating: Number(row.average_rating),
     review_count: Number(row.review_count || 0),
@@ -63,4 +66,22 @@ async function servicesFor(garageIds, { onlyAvailable = false } = {}) {
   return grouped;
 }
 
-module.exports = { parseJson, toGarage, servicesFor };
+/**
+ * The branch a garage owner is working on: the one named by the X-Garage-Id
+ * header if it is theirs, otherwise their first garage. undefined if none.
+ */
+async function ownerGarage(db, auth) {
+  const [rows] = await db.query(
+    `SELECT * FROM garages WHERE owner_user_id = ?
+      ORDER BY id = ? DESC, id LIMIT 1`,
+    [auth.userId, auth.garageId || 0],
+  );
+  return rows[0];
+}
+
+/** SQL for the distance in km from (?, ?) = (lat, lng) to a garage g (haversine). */
+const DISTANCE_SQL = `(6371 * 2 * ASIN(SQRT(
+  POWER(SIN(RADIANS(g.latitude - ?) / 2), 2) +
+  COS(RADIANS(?)) * COS(RADIANS(g.latitude)) * POWER(SIN(RADIANS(g.longitude - ?) / 2), 2))))`;
+
+module.exports = { parseJson, toGarage, servicesFor, ownerGarage, DISTANCE_SQL };

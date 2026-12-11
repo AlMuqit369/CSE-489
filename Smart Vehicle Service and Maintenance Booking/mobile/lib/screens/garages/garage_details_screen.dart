@@ -3,20 +3,26 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/garage.dart';
+import '../../models/geo.dart';
 import '../../models/review.dart';
 import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
+import '../../services/links.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/shop_map.dart';
 import '../bookings/book_service_screen.dart';
 import '../reviews/garage_reviews_screen.dart';
 import '../reviews/review_widgets.dart';
 
 /// Public garage profile: contact details, hours, the service menu and reviews.
 class GarageDetailsScreen extends StatefulWidget {
-  const GarageDetailsScreen({super.key, required this.garageId, this.initial});
+  const GarageDetailsScreen({super.key, required this.garageId, this.initial, this.near});
 
   final int garageId;
+
+  /// The customer's position, to show how far the garage is.
+  final GeoPoint? near;
 
   /// Shown immediately while the full details load.
   final Garage? initial;
@@ -41,8 +47,8 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
   Future<void> _load() async {
     final api = context.read<GarageApi>();
     try {
-      final g = await api.details(widget.garageId);
-      if (mounted) setState(() => _garage = g);
+      final g = await api.details(widget.garageId, near: widget.near);
+      if (mounted) setState(() => _garage = g.distanceKm == null ? g.withDistance(_garage?.distanceKm) : g);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
@@ -57,6 +63,11 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
   void _allReviews(Garage g) => Navigator.of(context).push(
     MaterialPageRoute(builder: (_) => GarageReviewsScreen(garageId: g.id, garageName: g.name)),
   );
+
+  Future<void> _launch(Uri uri, String what) async {
+    final opened = await context.read<Links>().open(uri);
+    if (!opened && mounted) showSnack(context, 'Could not open $what on this device.');
+  }
 
   void _copy(String label, String value) {
     Clipboard.setData(ClipboardData(text: value));
@@ -81,7 +92,13 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
                 children: [
                   _header(context, g),
                   const SizedBox(height: 16),
+                  _actions(g),
+                  const SizedBox(height: 12),
                   _contact(g),
+                  if (g.location != null) ...[
+                    const SizedBox(height: 12),
+                    _mapCard(g),
+                  ],
                   const SizedBox(height: 24),
                   Text('Services', style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 8),
@@ -150,6 +167,9 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
                 style: const TextStyle(color: Colors.white70),
               ),
               if (g.area != null) Text('·  ${g.area}', style: const TextStyle(color: Colors.white70)),
+              if (g.distanceLabel != null)
+                Text('·  ${g.distanceLabel}', key: const Key('garage-details-distance'),
+                    style: const TextStyle(color: Colors.white70)),
             ],
           ),
           const SizedBox(height: 8),
@@ -198,6 +218,57 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
         ],
       ],
     ];
+  }
+
+  /// Call, WhatsApp and directions in one row.
+  Widget _actions(Garage g) {
+    Widget button(Key key, IconData icon, String label, VoidCallback onPressed) => Expanded(
+      child: OutlinedButton(
+        key: key,
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [Icon(icon), const SizedBox(height: 4), Text(label, style: const TextStyle(fontSize: 12))],
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        button(const Key('garage-call'), Icons.call_outlined, 'Call',
+            () => _launch(Links.call(g.businessPhone), 'the phone app')),
+        if (g.whatsappNumber != null) ...[
+          const SizedBox(width: 8),
+          button(const Key('garage-whatsapp'), Icons.chat_outlined, 'WhatsApp', () => _launch(
+              Links.whatsApp(g.whatsappNumber!, text: 'Hello ${g.name}, I found you on Smart Vehicle Service.'),
+              'WhatsApp')),
+        ],
+        if (g.location != null) ...[
+          const SizedBox(width: 8),
+          button(const Key('garage-directions'), Icons.directions_outlined, 'Directions',
+              () => _launch(Links.directions(g.location!), 'the map app')),
+        ],
+      ],
+    );
+  }
+
+  Widget _mapCard(Garage g) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: SizedBox(
+        height: 180,
+        child: ShopMap(
+          key: const Key('garage-details-map'),
+          center: g.location!,
+          zoom: 15,
+          fitPins: true,
+          pins: [
+            if (widget.near != null) MapPin(point: widget.near!, icon: Icons.person_pin_circle, color: AppColors.accent),
+            MapPin(point: g.location!, icon: Icons.location_on, color: AppColors.error),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _contact(Garage g) {

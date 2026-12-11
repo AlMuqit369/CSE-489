@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS garages (
   created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_garages_owner (owner_user_id), -- MVP: one garage per owner
+  KEY idx_garages_owner (owner_user_id), -- an owner can run several branches; each is approved on its own
   KEY idx_garages_location (latitude, longitude),
   CONSTRAINT fk_garages_owner FOREIGN KEY (owner_user_id) REFERENCES users (id) ON DELETE CASCADE,
   CONSTRAINT fk_garages_verified_by FOREIGN KEY (verified_by) REFERENCES users (id) ON DELETE SET NULL

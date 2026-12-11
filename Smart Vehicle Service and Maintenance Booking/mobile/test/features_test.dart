@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_vehicle_service/main.dart';
+import 'package:smart_vehicle_service/widgets/shop_map.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
+import 'package:smart_vehicle_service/models/geo.dart';
 import 'package:smart_vehicle_service/models/vehicle.dart';
 import 'package:smart_vehicle_service/services/token_storage.dart';
 import 'package:smart_vehicle_service/state/auth_controller.dart';
@@ -19,6 +21,8 @@ Future<void> pumpSignedIn(
   FakeBookingApi? bookings,
   FakeAdminApi? admin,
   FakeInventoryApi? inventory,
+  FakeLocationService? location,
+  FakeLinks? links,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
@@ -44,6 +48,9 @@ Future<void> pumpSignedIn(
     bookingApi: bookings ?? FakeBookingApi(),
     adminApi: admin ?? FakeAdminApi(),
     inventoryApi: inventory ?? FakeInventoryApi(),
+    location: location ?? FakeLocationService(),
+    links: links ?? FakeLinks(),
+    mapSettings: const MapSettings(showTiles: false),
   ));
   await tester.pumpAndSettle();
 }
@@ -157,8 +164,18 @@ void main() {
       await tester.enterText(find.byKey(const Key('garage-address')), 'House 21, Road 7, Dhanmondi');
       await tester.enterText(find.byKey(const Key('garage-area')), 'Dhanmondi');
       await tap(tester, find.byKey(const Key('garage-save')));
+      expect(find.text('Pin the garage on the map.'), findsOneWidget); // a new garage needs its location
+      expect(garages.mine, isNull);
+
+      await tap(tester, find.byKey(const Key('garage-set-location')));
+      await tap(tester, find.byKey(const Key('picker-my-location')));
+      await tap(tester, find.byKey(const Key('picker-confirm')));
+      expect(find.text('Pinned at 23.78080, 90.40930'), findsOneWidget);
+      await tester.scrollUntilVisible(find.byKey(const Key('garage-save')), 300, scrollable: find.byType(Scrollable).first);
+      await tap(tester, find.byKey(const Key('garage-save')));
 
       expect(garages.mine?.name, 'Greenline Auto Care');
+      expect(garages.mine?.location, GeoPoint.dhaka);
       expect(find.text('Greenline Auto Care'), findsOneWidget);
       expect(find.text('Pending verification'), findsOneWidget);
 

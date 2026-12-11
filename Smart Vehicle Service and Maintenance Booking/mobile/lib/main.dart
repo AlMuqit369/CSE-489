@@ -11,6 +11,8 @@ import 'services/token_storage.dart';
 import 'services/vehicle_api.dart';
 import 'services/booking_api.dart';
 import 'services/inventory_api.dart';
+import 'services/links.dart';
+import 'services/location_service.dart';
 import 'state/admin_changes.dart';
 import 'state/auth_controller.dart';
 import 'state/bookings_controller.dart';
@@ -18,6 +20,7 @@ import 'state/inventory_controller.dart';
 import 'state/vehicles_controller.dart';
 import 'theme/app_theme.dart';
 import 'widgets/auth_shell.dart';
+import 'widgets/shop_map.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +32,15 @@ void main() {
   client
     ..tokenProvider = (() => auth.token)
     ..onUnauthorized = auth.logout;
+
+  // A garage owner's chosen branch belongs to their session only.
+  int? userId;
+  auth.addListener(() {
+    if (auth.user?.id != userId) {
+      userId = auth.user?.id;
+      client.garageId = null;
+    }
+  });
 
   auth.restoreSession();
 
@@ -43,7 +55,7 @@ void main() {
 }
 
 class SmartVehicleApp extends StatelessWidget {
-  const SmartVehicleApp({
+  SmartVehicleApp({
     super.key,
     required this.auth,
     required this.vehicleApi,
@@ -51,7 +63,14 @@ class SmartVehicleApp extends StatelessWidget {
     required this.bookingApi,
     required this.adminApi,
     required this.inventoryApi,
-  });
+    LocationService? location,
+    Links? links,
+    this.mapSettings = const MapSettings(),
+  }) : location = location ?? _defaultLocation,
+       links = links ?? _defaultLinks;
+
+  static final _defaultLocation = DeviceLocationService();
+  static final _defaultLinks = DeviceLinks();
 
   final AuthController auth;
   final VehicleApi vehicleApi;
@@ -59,12 +78,18 @@ class SmartVehicleApp extends StatelessWidget {
   final BookingApi bookingApi;
   final AdminApi adminApi;
   final InventoryApi inventoryApi;
+  final LocationService location;
+  final Links links;
+  final MapSettings mapSettings;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthController>.value(value: auth),
+        Provider<LocationService>.value(value: location),
+        Provider<Links>.value(value: links),
+        Provider<MapSettings>.value(value: mapSettings),
         Provider<VehicleApi>.value(value: vehicleApi),
         Provider<GarageApi>.value(value: garageApi),
         // Above MaterialApp so pushed pages (e.g. the vehicle form) can use it.

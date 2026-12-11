@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../models/garage.dart';
 import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
+import '../../state/bookings_controller.dart';
+import '../../state/inventory_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'garage_profile_form_screen.dart';
@@ -13,7 +15,8 @@ import '../reviews/review_widgets.dart';
 import 'mechanics_screen.dart';
 
 /// Garage owner tab: set up the garage profile, its service menu and
-/// mechanics, and read and answer customer reviews.
+/// mechanics, read and answer customer reviews, and open or switch branches.
+/// Bookings, Inventory and this tab all work on the branch picked here.
 class MyGarageScreen extends StatefulWidget {
   const MyGarageScreen({super.key});
 
@@ -23,6 +26,7 @@ class MyGarageScreen extends StatefulWidget {
 
 class _MyGarageScreenState extends State<MyGarageScreen> {
   Garage? _garage;
+  List<Garage> _branches = const [];
   bool _loading = true;
   String? _error;
 
@@ -38,8 +42,15 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
       _error = null;
     });
     try {
-      final g = await context.read<GarageApi>().myGarage();
-      if (mounted) setState(() => _garage = g);
+      final api = context.read<GarageApi>();
+      final g = await api.myGarage();
+      final branches = g == null ? const <Garage>[] : await api.branches();
+      if (mounted) {
+        setState(() {
+          _garage = g;
+          _branches = branches;
+        });
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -55,6 +66,57 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
       final created = _garage == null;
       setState(() => _garage = saved);
       showSnack(context, created ? 'Garage created. Now add your services.' : 'Profile saved');
+    }
+  }
+
+  Future<void> _openBranch() async {
+    final opened = await Navigator.of(context).push<Garage>(
+      MaterialPageRoute(builder: (_) => GarageProfileFormScreen(garage: _garage, newBranch: true)),
+    );
+    if (opened == null || !mounted) return;
+    await _switchTo(opened);
+    if (mounted) showSnack(context, '${opened.name} sent for approval. Add its services meanwhile.');
+  }
+
+  /// Works on [branch] from now on, here and in the Bookings and Inventory tabs.
+  Future<void> _switchTo(Garage branch) async {
+    context.read<GarageApi>().useBranch(branch.id);
+    final bookings = context.read<BookingsController>();
+    final inventory = context.read<InventoryController>();
+    await _load();
+    bookings.load();
+    if (inventory.hasLoaded) inventory.refresh();
+  }
+
+  Future<void> _chooseBranch() async {
+    final current = _garage;
+    final picked = await showModalBottomSheet<Garage>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Your branches', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            ),
+            for (final b in _branches)
+              ListTile(
+                key: Key('branch-${b.id}'),
+                leading: Icon(b.id == current?.id ? Icons.radio_button_checked : Icons.radio_button_off,
+                    color: AppColors.primary),
+                title: Text(b.name),
+                subtitle: Text([if (b.area != null) b.area!, b.status.label].join(' · ')),
+                onTap: () => Navigator.pop(ctx, b),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && picked.id != current?.id && mounted) {
+      await _switchTo(picked);
+      if (mounted) showSnack(context, 'Now working on ${picked.name}');
     }
   }
 
@@ -93,6 +155,27 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
       body = ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
+          if (_branches.length > 1) ...[
+            AppCard(
+              key: const Key('garage-branch-switch'),
+              onTap: _chooseBranch,
+              child: Row(
+                children: [
+                  const Icon(Icons.store_mall_directory_outlined, color: AppColors.primary),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      'Branch ${_branches.indexWhere((b) => b.id == g.id) + 1} of ${_branches.length}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const Text('Switch', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
+                  const Icon(Icons.unfold_more, color: AppColors.primary),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -109,6 +192,9 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
                 ),
                 const SizedBox(height: 8),
                 _line(Icons.place_outlined, [if (g.area != null) g.area!, g.address].join(' · ')),
+                g.location == null
+                    ? _line(Icons.wrong_location_outlined, 'Not on the map yet: customers can\'t see how far you are')
+                    : _line(Icons.pin_drop_outlined, 'On the map at ${g.location!.label}'),
                 _line(Icons.call_outlined, g.businessPhone),
                 if (g.whatsappNumber != null) _line(Icons.chat_outlined, 'WhatsApp ${g.whatsappNumber}'),
                 if (g.email != null) _line(Icons.mail_outline, g.email!),
@@ -184,6 +270,27 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
                   ),
                 ),
                 const Icon(Icons.chevron_right, color: AppColors.muted),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          AppCard(
+            key: const Key('garage-open-branch'),
+            onTap: _openBranch,
+            child: const Row(
+              children: [
+                Icon(Icons.add_business_outlined, color: AppColors.primary),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Open a new branch', style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text('Another location; an admin approves it', style: TextStyle(color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: AppColors.muted),
               ],
             ),
           ),

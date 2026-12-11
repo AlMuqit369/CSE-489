@@ -10,7 +10,8 @@
  *   Admin         : admin@demo.test      / 01911111111
  *   Mechanic      : mechanic@demo.test   / 01611111111  (works at Greenline Auto Care)
  *
- * Also adds a verified garage "Greenline Auto Care" with 4 priced services
+ * Also adds a verified garage "Greenline Auto Care" (Dhanmondi) with 4 priced services,
+ * a second verified branch "Greenline Auto Care - Uttara" (car wash) for the same owner
  * and one vehicle for the customer, so booking can be tried straight away,
  * a pending garage "Metro Motor Works" for the admin to verify, a mechanic
  * on Greenline's staff for jobs to be assigned to, and some spare parts in
@@ -63,15 +64,51 @@ async function main() {
     ids[u.key] = row.id;
   }
 
-  await db.query(
-    `INSERT INTO garages (owner_user_id, name, description, business_phone, email, address, area,
-                          opening_hours, status, verified_at)
-     VALUES (?, 'Greenline Auto Care', 'Demo garage for testing bookings.', '01811111111',
-             'garage@demo.test', 'House 21, Road 7, Dhanmondi', 'Dhanmondi', ?, 'verified', NOW())
-     ON DUPLICATE KEY UPDATE status = 'verified', status_note = NULL`,
-    [ids.owner, JSON.stringify({ opens_at: '09:00', closes_at: '18:00' })],
-  );
-  const [[garage]] = await db.query('SELECT id FROM garages WHERE owner_user_id = ?', [ids.owner]);
+  // Owners can run several branches, so garages are matched by owner and name.
+  // keepStatus: leave the status alone if the garage exists (an admin may have
+  // changed it in the app).
+  async function upsertGarage(ownerId, g, { verified, keepStatus = false }) {
+    const [[found]] = await db.query('SELECT id FROM garages WHERE owner_user_id = ? AND name = ?', [ownerId, g.name]);
+    const fields = [g.description, g.phone, g.email || null, g.whatsapp || null, g.address, g.area, g.lat, g.lng,
+      JSON.stringify(g.hours)];
+    if (found) {
+      await db.query(
+        `UPDATE garages SET description = ?, business_phone = ?, email = ?, whatsapp_number = ?, address = ?, area = ?,
+                latitude = ?, longitude = ?, opening_hours = ?
+                ${keepStatus ? '' : `, status = ${verified ? "'verified', status_note = NULL" : "'pending'"}`}
+          WHERE id = ?`,
+        [...fields, found.id],
+      );
+      return found;
+    }
+    const [r] = await db.query(
+      `INSERT INTO garages (description, business_phone, email, whatsapp_number, address, area, latitude, longitude,
+                            opening_hours, owner_user_id, name, status, verified_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [...fields, ownerId, g.name, verified ? 'verified' : 'pending', verified ? new Date() : null],
+    );
+    return { id: r.insertId };
+  }
+
+  const garage = await upsertGarage(ids.owner, {
+    name: 'Greenline Auto Care', description: 'Demo garage for testing bookings.', phone: '01811111111',
+    email: 'garage@demo.test', whatsapp: '01811111111', address: 'House 21, Road 7, Dhanmondi', area: 'Dhanmondi',
+    lat: 23.7465, lng: 90.376, hours: { opens_at: '09:00', closes_at: '18:00' },
+  }, { verified: true });
+
+  // A second, verified branch of the same owner, for the map and branch switching.
+  const branch = await upsertGarage(ids.owner, {
+    name: 'Greenline Auto Care - Uttara', description: 'Car wash and quick services.', phone: '01811111112',
+    whatsapp: '01811111112', address: 'House 9, Sector 7, Uttara', area: 'Uttara',
+    lat: 23.8728, lng: 90.3984, hours: { opens_at: '08:00', closes_at: '20:00' },
+  }, { verified: true });
+  for (const [name, price, minutes] of [['Car wash', 600, 45], ['Oil & filter change', 2600, 45]]) {
+    await db.query(
+      `INSERT IGNORE INTO garage_services (garage_id, service_id, starting_price, estimated_minutes, is_available)
+       SELECT ?, id, ?, ?, TRUE FROM services WHERE name = ?`,
+      [branch.id, price, minutes, name],
+    );
+  }
 
   for (const [name, price, minutes] of SERVICES) {
     await db.query(
@@ -110,13 +147,11 @@ async function main() {
 
   // A second garage that is still waiting for an admin. Running the seed again
   // does not reset its status, so a verification done in the app is kept.
-  await db.query(
-    `INSERT IGNORE INTO garages (owner_user_id, name, description, business_phone, address, area, opening_hours)
-     VALUES (?, 'Metro Motor Works', 'Engine and brake specialists.', '01822222222',
-             'Plot 5, Ring Road, Mohammadpur', 'Mohammadpur', ?)`,
-    [ids.owner2, JSON.stringify({ opens_at: '10:00', closes_at: '19:00' })],
-  );
-  const [[garage2]] = await db.query('SELECT id FROM garages WHERE owner_user_id = ?', [ids.owner2]);
+  const garage2 = await upsertGarage(ids.owner2, {
+    name: 'Metro Motor Works', description: 'Engine and brake specialists.', phone: '01822222222',
+    address: 'Plot 5, Ring Road, Mohammadpur', area: 'Mohammadpur',
+    lat: 23.7662, lng: 90.3589, hours: { opens_at: '10:00', closes_at: '19:00' },
+  }, { verified: false, keepStatus: true });
   await db.query(
     `INSERT IGNORE INTO garage_services (garage_id, service_id, starting_price, estimated_minutes, is_available)
      SELECT ?, id, 4500, 180, TRUE FROM services WHERE name = 'Engine repair'`,

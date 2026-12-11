@@ -2,17 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/garage.dart';
+import '../../models/geo.dart';
 import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
 import '../../widgets/auth_shell.dart';
+import '../../widgets/shop_map.dart';
+import '../location_picker_screen.dart';
 
-/// Create or edit the owner's garage profile. Pops with the saved [Garage].
+/// Create or edit the owner's garage profile, or open a new branch
+/// ([newBranch], with [garage] as the template). Pops with the saved [Garage].
 class GarageProfileFormScreen extends StatefulWidget {
-  const GarageProfileFormScreen({super.key, this.garage});
+  const GarageProfileFormScreen({super.key, this.garage, this.newBranch = false});
 
   final Garage? garage;
+  final bool newBranch;
 
   @override
   State<GarageProfileFormScreen> createState() => _GarageProfileFormScreenState();
@@ -20,13 +25,19 @@ class GarageProfileFormScreen extends StatefulWidget {
 
 class _GarageProfileFormScreenState extends State<GarageProfileFormScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final _name = TextEditingController(text: widget.garage?.name);
+  // A new branch starts from the current garage's name and contacts; its
+  // address and location are its own.
+  late final _name = TextEditingController(text: widget.newBranch ? '${widget.garage?.name ?? ''} - ' : widget.garage?.name);
   late final _description = TextEditingController(text: widget.garage?.description);
   late final _phone = TextEditingController(text: widget.garage?.businessPhone);
   late final _whatsapp = TextEditingController(text: widget.garage?.whatsappNumber);
   late final _email = TextEditingController(text: widget.garage?.email);
-  late final _address = TextEditingController(text: widget.garage?.address);
-  late final _area = TextEditingController(text: widget.garage?.area);
+  late final _address = TextEditingController(text: widget.newBranch ? null : widget.garage?.address);
+  late final _area = TextEditingController(text: widget.newBranch ? null : widget.garage?.area);
+  late GeoPoint? _location = widget.newBranch ? null : widget.garage?.location;
+
+  /// New garages and branches must be pinned on the map so customers can find them.
+  bool get _creating => widget.garage == null || widget.newBranch;
   late TimeOfDay? _opens = _parse(widget.garage?.opensAt);
   late TimeOfDay? _closes = _parse(widget.garage?.closesAt);
 
@@ -84,21 +95,44 @@ class _GarageProfileFormScreenState extends State<GarageProfileFormScreen> {
     return null;
   }
 
+  String? get _locationError =>
+      _serverErrors['location'] ?? (_creating && _location == null && _triedSave ? 'Pin the garage on the map.' : null);
+  bool _triedSave = false;
+
+  Future<void> _pickLocation() async {
+    final picked = await Navigator.of(context).push<GeoPoint>(MaterialPageRoute(
+      builder: (_) => LocationPickerScreen(
+        initial: _location,
+        title: 'Garage location',
+        hint: 'Move the map so the pin is on your garage. Customers see it and get directions.',
+      ),
+    ));
+    if (picked != null && mounted) {
+      setState(() {
+        _location = picked;
+        _serverErrors = Map.of(_serverErrors)..remove('location');
+      });
+    }
+  }
+
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     setState(() {
       _formError = null;
       _serverErrors = const {};
+      _triedSave = true;
     });
     final hoursOk = _hoursError() == null;
-    if (!_formKey.currentState!.validate() || !hoursOk) {
-      setState(() {}); // show hours error
+    final formOk = _formKey.currentState!.validate();
+    if (!formOk || !hoursOk || _locationError != null) {
+      setState(() {}); // show hours / location errors
       return;
     }
 
     setState(() => _saving = true);
+    final api = context.read<GarageApi>();
     try {
-      final saved = await context.read<GarageApi>().saveMyGarage(GarageProfileInput(
+      final input = GarageProfileInput(
             name: _name.text,
             description: _description.text,
             businessPhone: _phone.text,
@@ -108,7 +142,9 @@ class _GarageProfileFormScreenState extends State<GarageProfileFormScreen> {
             area: _area.text,
             opensAt: _format(_opens),
             closesAt: _format(_closes),
-          ));
+            location: _location,
+          );
+      final saved = widget.newBranch ? await api.openBranch(input) : await api.saveMyGarage(input);
       if (mounted) Navigator.of(context).pop(saved);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -120,6 +156,51 @@ class _GarageProfileFormScreenState extends State<GarageProfileFormScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Widget _locationSection() {
+    final loc = _location;
+    final error = _locationError;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(_creating ? 'Location on the map' : 'Location on the map (optional)',
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        if (loc != null)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              height: 140,
+              child: ShopMap(
+                key: ValueKey(loc),
+                center: loc,
+                zoom: 15,
+                interactive: false,
+                pins: [MapPin(point: loc, icon: Icons.location_on, color: AppColors.error)],
+              ),
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                loc == null ? 'Not set yet' : 'Pinned at ${loc.label}',
+                key: const Key('garage-location-label'),
+                style: const TextStyle(color: AppColors.muted),
+              ),
+            ),
+            TextButton.icon(
+              key: const Key('garage-set-location'),
+              onPressed: _saving ? null : _pickLocation,
+              icon: const Icon(Icons.edit_location_alt_outlined),
+              label: Text(loc == null ? 'Set on map' : 'Change'),
+            ),
+          ],
+        ),
+        if (error != null) Text(error, style: const TextStyle(color: AppColors.error, fontSize: 12)),
+      ],
+    );
   }
 
   Widget _field(
@@ -160,7 +241,11 @@ class _GarageProfileFormScreenState extends State<GarageProfileFormScreen> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppColors.mint,
-        title: Text(widget.garage == null ? 'Create garage profile' : 'Edit garage profile'),
+        title: Text(widget.newBranch
+            ? 'Open a new branch'
+            : widget.garage == null
+            ? 'Create garage profile'
+            : 'Edit garage profile'),
       ),
       body: SafeArea(
         child: Form(
@@ -169,6 +254,15 @@ class _GarageProfileFormScreenState extends State<GarageProfileFormScreen> {
             padding: const EdgeInsets.all(20),
             children: [
               if (_formError != null) FormErrorBanner(_formError!),
+              if (widget.newBranch)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    'A new branch is checked by an admin before customers can see it. '
+                    'Its services, mechanics, stock and bookings are kept separately.',
+                    style: TextStyle(color: AppColors.muted),
+                  ),
+                ),
               _field('name', _name, 'Garage name',
                   icon: Icons.storefront_outlined,
                   hint: 'Greenline Auto Care',
@@ -199,6 +293,8 @@ class _GarageProfileFormScreenState extends State<GarageProfileFormScreen> {
                   icon: Icons.map_outlined,
                   hint: 'Dhanmondi',
                   caps: TextCapitalization.words),
+              _locationSection(),
+              const SizedBox(height: 20),
               Text('Opening hours (optional)', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               Row(
@@ -242,7 +338,11 @@ class _GarageProfileFormScreenState extends State<GarageProfileFormScreen> {
                         dimension: 22,
                         child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
                       )
-                    : Text(widget.garage == null ? 'Create garage' : 'Save profile'),
+                    : Text(widget.newBranch
+                        ? 'Send branch for approval'
+                        : widget.garage == null
+                        ? 'Create garage'
+                        : 'Save profile'),
               ),
             ],
           ),

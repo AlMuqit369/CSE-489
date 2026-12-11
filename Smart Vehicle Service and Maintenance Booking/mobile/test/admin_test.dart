@@ -200,6 +200,7 @@ void main() {
       await tap(tester, find.text('My garage'));
       expect(find.textContaining('Reason: Phone does not answer.'), findsOneWidget);
       expect(find.textContaining('send it for review again'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Removed from the catalogue by an admin'), 300);
       expect(find.text('Removed from the catalogue by an admin'), findsOneWidget);
     });
 

@@ -1,3 +1,4 @@
+import '../models/geo.dart';
 import '../models/garage.dart';
 import '../models/mechanic.dart';
 import '../models/review.dart';
@@ -9,7 +10,19 @@ abstract class GarageApi {
   Future<List<ServiceCategory>> serviceCatalogue();
 
   // Garage owner
+  /// The branch being worked on (see [useBranch]); null if they have no garage yet.
   Future<Garage?> myGarage();
+
+  /// Every garage (branch) this owner runs, oldest first.
+  Future<List<Garage>> branches();
+
+  /// Opens a garage at another location. It waits for an admin like the first one.
+  Future<Garage> openBranch(GarageProfileInput input);
+
+  /// Makes later owner calls (profile, services, mechanics, bookings,
+  /// inventory) work on branch [garageId].
+  void useBranch(int? garageId);
+
   Future<Garage> saveMyGarage(GarageProfileInput input);
   Future<Garage> saveMyServices(List<OfferedService> services);
 
@@ -23,8 +36,10 @@ abstract class GarageApi {
   Future<Mechanic> updateMechanic(int id, {bool? isActive, String? specialty});
 
   // Customer
-  Future<List<Garage>> search({String query = '', int? serviceId});
-  Future<Garage> details(int id);
+  /// With [near], each garage has distanceKm and the nearest come first
+  /// (unless [byRating]); [maxKm] leaves out garages farther away.
+  Future<List<Garage>> search({String query = '', int? serviceId, GeoPoint? near, double? maxKm, bool byRating = false});
+  Future<Garage> details(int id, {GeoPoint? near});
 
   /// A garage's reviews, newest first. [stars] filters to one rating.
   Future<ReviewPage> reviews(int garageId, {int offset = 0, int limit = 20, int? stars});
@@ -51,6 +66,19 @@ class HttpGarageApi implements GarageApi {
     final data = await _client.get('/garages/mine');
     return data['garage'] == null ? null : _garage(data);
   }
+
+  @override
+  Future<List<Garage>> branches() async {
+    final data = await _client.get('/garages/mine/branches');
+    return (data['branches'] as List).map((g) => Garage.fromJson(g as Map<String, dynamic>)).toList();
+  }
+
+  @override
+  Future<Garage> openBranch(GarageProfileInput input) async =>
+      _garage(await _client.post('/garages/mine/branches', input.toJson()));
+
+  @override
+  void useBranch(int? garageId) => _client.garageId = garageId;
 
   @override
   Future<Garage> saveMyGarage(GarageProfileInput input) async =>
@@ -82,10 +110,13 @@ class HttpGarageApi implements GarageApi {
       );
 
   @override
-  Future<List<Garage>> search({String query = '', int? serviceId}) async {
+  Future<List<Garage>> search({String query = '', int? serviceId, GeoPoint? near, double? maxKm, bool byRating = false}) async {
     final data = await _client.get('/garages', query: {
       'search': query.trim(),
       'service_id': serviceId?.toString() ?? '',
+      if (near != null) ...{'lat': '${near.latitude}', 'lng': '${near.longitude}'},
+      if (near != null && maxKm != null) 'max_km': '$maxKm',
+      if (byRating) 'sort': 'rating',
     });
     return (data['garages'] as List)
         .map((g) => Garage.fromJson(g as Map<String, dynamic>))
@@ -93,7 +124,9 @@ class HttpGarageApi implements GarageApi {
   }
 
   @override
-  Future<Garage> details(int id) async => _garage(await _client.get('/garages/$id'));
+  Future<Garage> details(int id, {GeoPoint? near}) async => _garage(await _client.get('/garages/$id', query: {
+    if (near != null) ...{'lat': '${near.latitude}', 'lng': '${near.longitude}'},
+  }));
 
   @override
   Future<ReviewPage> reviews(int garageId, {int offset = 0, int limit = 20, int? stars}) async =>

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_vehicle_service/main.dart';
+import 'package:smart_vehicle_service/widgets/shop_map.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/services/api_client.dart';
 import 'package:smart_vehicle_service/services/auth_api.dart';
@@ -67,6 +68,9 @@ Future<AuthController> pumpApp(WidgetTester tester, {FakeAuthApi? api, TokenStor
     bookingApi: FakeBookingApi(),
     adminApi: FakeAdminApi(),
     inventoryApi: FakeInventoryApi(),
+    location: FakeLocationService(),
+    links: FakeLinks(),
+    mapSettings: const MapSettings(showTiles: false),
   ));
   await tester.pumpAndSettle();
   return auth;

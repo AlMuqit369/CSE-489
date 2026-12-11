@@ -135,6 +135,10 @@ function validateGarage(body) {
   const area = String(body.area || '').trim();
   const opensAt = String(body.opens_at || '').trim();
   const closesAt = String(body.closes_at || '').trim();
+  const hasLat = body.latitude !== undefined && body.latitude !== null && body.latitude !== '';
+  const hasLng = body.longitude !== undefined && body.longitude !== null && body.longitude !== '';
+  const latitude = hasLat ? Number(body.latitude) : null;
+  const longitude = hasLng ? Number(body.longitude) : null;
 
   if (name.length < 2) errors.name = 'Enter the garage name.';
   else if (name.length > 160) errors.name = 'Name is too long.';
@@ -159,9 +163,17 @@ function validateGarage(body) {
     errors.closes_at = 'Closing time must be after opening time.';
   }
 
+  if (hasLat !== hasLng) errors.location = 'Set the location on the map.';
+  else if (hasLat && !(Number.isFinite(latitude) && Number.isFinite(longitude)
+    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) {
+    errors.location = 'That location is not valid. Pick it on the map again.';
+  }
+
   return {
     errors,
     value: {
+      latitude: hasLat ? Math.round(latitude * 1e7) / 1e7 : null,
+      longitude: hasLng ? Math.round(longitude * 1e7) / 1e7 : null,
       name,
       description: description || null,
       businessPhone,

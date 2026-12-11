@@ -2,6 +2,7 @@
 // Stock only changes through moveStock, which locks the part row so two
 // movements at once cannot both spend the same last item.
 
+const { ownerGarage } = require('./garageData');
 const round2 = (n) => Math.round(n * 100) / 100;
 const num = (v) => (v === null || v === undefined ? null : Number(v));
 
@@ -49,9 +50,9 @@ const SELECT_PART = `
  */
 async function inventoryScope(conn, auth) {
   if (auth.role === 'garage_owner') {
-    const [rows] = await conn.query('SELECT id FROM garages WHERE owner_user_id = ? LIMIT 1', [auth.userId]);
-    if (!rows.length) return { error: [409, { message: 'Create your garage profile first.' }] };
-    return { garageId: rows[0].id, canManage: true };
+    const garage = await ownerGarage(conn, auth);
+    if (!garage) return { error: [409, { message: 'Create your garage profile first.' }] };
+    return { garageId: garage.id, canManage: true };
   }
   const [rows] = await conn.query(
     'SELECT garage_id FROM garage_mechanics WHERE mechanic_user_id = ? AND is_active = 1 LIMIT 1',

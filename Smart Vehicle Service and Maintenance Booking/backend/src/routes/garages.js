@@ -3,7 +3,7 @@ const express = require('express');
 const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { validateGarage, validateGarageServices, validateMechanic } = require('../validation');
-const { toGarage, servicesFor } = require('../garageData');
+const { toGarage, servicesFor, ownerGarage, DISTANCE_SQL } = require('../garageData');
 const { logAction } = require('../audit');
 const { listReviews, reviewSummary } = require('../reviewData');
 
@@ -14,10 +14,7 @@ router.use(requireAuth);
 // garages start as "pending" until an admin verifies them (routes/admin.js).
 const VISIBLE_STATUSES = ['verified'];
 
-async function findGarageByOwner(userId) {
-  const [rows] = await getPool().query('SELECT * FROM garages WHERE owner_user_id = ? LIMIT 1', [userId]);
-  return rows[0];
-}
+const findGarageByOwner = (auth) => ownerGarage(getPool(), auth);
 
 async function garageResponse(row, opts) {
   const services = await servicesFor([row.id], opts);
@@ -30,11 +27,39 @@ async function garageResponse(row, opts) {
 
 // GET /api/garages/mine  -> { garage: {...} | null }
 router.get('/mine', requireRole('garage_owner'), async (req, res) => {
-  const row = await findGarageByOwner(req.auth.userId);
+  const row = await findGarageByOwner(req.auth);
   res.json({ garage: row ? await garageResponse(row) : null });
 });
 
-// PUT /api/garages/mine  -> create or update the profile
+// GET /api/garages/mine/branches  -> { branches: [...] }  every garage this owner runs
+router.get('/mine/branches', requireRole('garage_owner'), async (req, res) => {
+  const [rows] = await getPool().query('SELECT * FROM garages WHERE owner_user_id = ? ORDER BY id', [req.auth.userId]);
+  res.json({ branches: rows.map((r) => toGarage(r)) });
+});
+
+const MAX_BRANCHES = 10;
+
+async function insertGarage(db, ownerId, value) {
+  const [result] = await db.query(
+    `INSERT INTO garages
+       (name, description, business_phone, email, whatsapp_number, address, area, latitude, longitude,
+        opening_hours, owner_user_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [...profileParams(value), ownerId],
+  );
+  return result.insertId;
+}
+
+function profileParams(value) {
+  return [
+    value.name, value.description, value.businessPhone, value.email, value.whatsapp,
+    value.address, value.area, value.latitude, value.longitude,
+    value.openingHours ? JSON.stringify(value.openingHours) : null,
+  ];
+}
+
+// PUT /api/garages/mine  -> update the branch being worked on (X-Garage-Id),
+// or create the owner's first garage. Edits never need the admin again.
 router.put('/mine', requireRole('garage_owner'), async (req, res) => {
   const { errors, value } = validateGarage(req.body || {});
   if (Object.keys(errors).length) {
@@ -42,57 +67,70 @@ router.put('/mine', requireRole('garage_owner'), async (req, res) => {
   }
 
   const db = getPool();
-  const params = [
-    value.name, value.description, value.businessPhone, value.email, value.whatsapp,
-    value.address, value.area, value.openingHours ? JSON.stringify(value.openingHours) : null,
-  ];
-  const existing = await findGarageByOwner(req.auth.userId);
+  const existing = await findGarageByOwner(req.auth);
 
-  if (existing) {
-    // A rejected garage goes back to the admin's queue once the owner fixes
-    // the profile. Suspended garages stay suspended until an admin reinstates them.
-    const resubmit = existing.status === 'rejected';
-    await db.query(
-      `UPDATE garages
-          SET name = ?, description = ?, business_phone = ?, email = ?, whatsapp_number = ?,
-              address = ?, area = ?, opening_hours = ?
-              ${resubmit ? ", status = 'pending', status_note = NULL" : ''}
-        WHERE id = ?`,
-      [...params, existing.id],
-    );
-    if (resubmit) {
-      await logAction(db, {
-        actorId: req.auth.userId,
-        action: 'garage_resubmitted',
-        targetType: 'garage',
-        targetId: existing.id,
-        targetLabel: value.name,
-        note: 'Profile updated after rejection',
-      });
-    }
-  } else {
-    try {
-      await db.query(
-        `INSERT INTO garages
-           (name, description, business_phone, email, whatsapp_number, address, area, opening_hours, owner_user_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [...params, req.auth.userId],
-      );
-    } catch (err) {
-      // Two requests raced to create the garage; the first one won.
-      if (err.code !== 'ER_DUP_ENTRY') throw err;
-    }
+  if (!existing) {
+    const id = await insertGarage(db, req.auth.userId, value);
+    const [rows] = await db.query('SELECT * FROM garages WHERE id = ?', [id]);
+    return res.status(201).json({ garage: await garageResponse(rows[0]) });
   }
 
-  const row = await findGarageByOwner(req.auth.userId);
-  return res.status(existing ? 200 : 201).json({ garage: await garageResponse(row) });
+  // A rejected garage goes back to the admin's queue once the owner fixes
+  // the profile. Suspended garages stay suspended until an admin reinstates them.
+  const resubmit = existing.status === 'rejected';
+  await db.query(
+    `UPDATE garages
+        SET name = ?, description = ?, business_phone = ?, email = ?, whatsapp_number = ?,
+            address = ?, area = ?, latitude = ?, longitude = ?, opening_hours = ?
+            ${resubmit ? ", status = 'pending', status_note = NULL" : ''}
+      WHERE id = ?`,
+    [...profileParams(value), existing.id],
+  );
+  if (resubmit) {
+    await logAction(db, {
+      actorId: req.auth.userId,
+      action: 'garage_resubmitted',
+      targetType: 'garage',
+      targetId: existing.id,
+      targetLabel: value.name,
+      note: 'Profile updated after rejection',
+    });
+  }
+  const [rows] = await db.query('SELECT * FROM garages WHERE id = ?', [existing.id]);
+  return res.json({ garage: await garageResponse(rows[0]) });
+});
+
+// POST /api/garages/mine/branches  -> a new branch at another location.
+// Every new branch waits for an admin to verify it, like the first garage.
+router.post('/mine/branches', requireRole('garage_owner'), async (req, res) => {
+  const { errors, value } = validateGarage(req.body || {});
+  if (value.latitude == null && !errors.location) errors.location = 'Set the branch location on the map.';
+  if (Object.keys(errors).length) {
+    return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+  }
+  const db = getPool();
+  const [[{ count }]] = await db.query('SELECT COUNT(*) AS count FROM garages WHERE owner_user_id = ?', [req.auth.userId]);
+  if (count >= MAX_BRANCHES) {
+    return res.status(409).json({ message: `You can run up to ${MAX_BRANCHES} branches.` });
+  }
+  const id = await insertGarage(db, req.auth.userId, value);
+  await logAction(db, {
+    actorId: req.auth.userId,
+    action: 'garage_branch_opened',
+    targetType: 'garage',
+    targetId: id,
+    targetLabel: value.name,
+    note: value.address,
+  });
+  const [rows] = await db.query('SELECT * FROM garages WHERE id = ?', [id]);
+  return res.status(201).json({ garage: await garageResponse(rows[0]) });
 });
 
 // PUT /api/garages/mine/services  body: { services: [{ service_id, starting_price, estimated_minutes, is_available }] }
 // Replaces the whole list in one transaction. Existing rows are updated in
 // place (not deleted and re-inserted) so bookings keep pointing at them.
 router.put('/mine/services', requireRole('garage_owner'), async (req, res) => {
-  const garage = await findGarageByOwner(req.auth.userId);
+  const garage = await findGarageByOwner(req.auth);
   if (!garage) return res.status(404).json({ message: 'Create your garage profile first.' });
 
   const db = getPool();
@@ -178,7 +216,7 @@ async function listMechanics(db, garageId, onlyUserId = null) {
 
 // GET /api/garages/mine/mechanics
 router.get('/mine/mechanics', requireRole('garage_owner'), async (req, res) => {
-  const garage = await findGarageByOwner(req.auth.userId);
+  const garage = await findGarageByOwner(req.auth);
   if (!garage) return res.json({ mechanics: [] });
   return res.json({ mechanics: await listMechanics(getPool(), garage.id) });
 });
@@ -186,7 +224,7 @@ router.get('/mine/mechanics', requireRole('garage_owner'), async (req, res) => {
 // POST /api/garages/mine/mechanics   body: { full_name, email, phone, password, specialty }
 // Creates a mechanic account that signs in with this email/phone and password.
 router.post('/mine/mechanics', requireRole('garage_owner'), async (req, res) => {
-  const garage = await findGarageByOwner(req.auth.userId);
+  const garage = await findGarageByOwner(req.auth);
   if (!garage) return res.status(409).json({ message: 'Create your garage profile first.' });
 
   const { errors, value } = validateMechanic(req.body || {});
@@ -232,7 +270,7 @@ router.post('/mine/mechanics', requireRole('garage_owner'), async (req, res) => 
 // Removing a mechanic also stops them signing in. Their open jobs must be
 // reassigned first.
 router.put('/mine/mechanics/:userId', requireRole('garage_owner'), async (req, res) => {
-  const garage = await findGarageByOwner(req.auth.userId);
+  const garage = await findGarageByOwner(req.auth);
   const db = getPool();
   const userId = Number(req.params.userId);
   const [current] = garage
@@ -265,10 +303,22 @@ router.put('/mine/mechanics/:userId', requireRole('garage_owner'), async (req, r
   return res.json({ mechanic });
 });
 
-// GET /api/garages?search=brake&service_id=3
+function point(query) {
+  const lat = Number(query.lat);
+  const lng = Number(query.lng);
+  if (query.lat === undefined || query.lng === undefined || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
+// GET /api/garages?search=brake&service_id=3&lat=23.75&lng=90.39&max_km=10&sort=distance|rating
+// With lat/lng each garage gets distance_km, and the default order is nearest first.
 router.get('/', async (req, res) => {
   const search = String(req.query.search || '').trim();
   const serviceId = Number(req.query.service_id) || null;
+  const here = point(req.query);
+  const maxKm = Number(req.query.max_km) > 0 ? Number(req.query.max_km) : null;
+  const sort = req.query.sort === 'rating' || !here ? 'rating' : 'distance';
 
   const where = ['g.status IN (?)'];
   const params = [VISIBLE_STATUSES];
@@ -281,13 +331,21 @@ router.get('/', async (req, res) => {
     where.push('EXISTS (SELECT 1 FROM garage_services gs WHERE gs.garage_id = g.id AND gs.service_id = ? AND gs.is_available = 1)');
     params.push(serviceId);
   }
+  const distance = here ? `, IF(g.latitude IS NULL, NULL, ${DISTANCE_SQL}) AS distance_km` : '';
+  const distanceParams = here ? [here.lat, here.lat, here.lng] : [];
+  if (here && maxKm) {
+    where.push(`g.latitude IS NOT NULL AND ${DISTANCE_SQL} <= ?`);
+    params.push(here.lat, here.lat, here.lng, maxKm);
+  }
+  const rating = 'g.average_rating DESC, g.review_count DESC, g.name';
+  const order = sort === 'distance' ? `distance_km IS NULL, distance_km, ${rating}` : rating;
 
   const [rows] = await getPool().query(
-    `SELECT g.* FROM garages g
+    `SELECT g.* ${distance} FROM garages g
       WHERE ${where.join(' AND ')}
-      ORDER BY g.average_rating DESC, g.review_count DESC, g.name
+      ORDER BY ${order}
       LIMIT 100`,
-    params,
+    [...distanceParams, ...params],
   );
   const services = await servicesFor(rows.map((r) => r.id), { onlyAvailable: true });
   res.json({ garages: rows.map((r) => toGarage(r, services.get(r.id))) });
@@ -314,9 +372,14 @@ router.get('/:id/reviews', async (req, res) => {
   return res.json({ summary, ...page });
 });
 
-// GET /api/garages/:id
+// GET /api/garages/:id?lat=&lng=   (distance_km when lat/lng are sent)
 router.get('/:id', async (req, res) => {
-  const [rows] = await getPool().query('SELECT * FROM garages WHERE id = ? LIMIT 1', [req.params.id]);
+  const here = point(req.query);
+  const [rows] = await getPool().query(
+    `SELECT g.* ${here ? `, IF(g.latitude IS NULL, NULL, ${DISTANCE_SQL}) AS distance_km` : ''}
+       FROM garages g WHERE g.id = ? LIMIT 1`,
+    [...(here ? [here.lat, here.lat, here.lng] : []), req.params.id],
+  );
   const row = rows[0];
   const isOwner = row && row.owner_user_id === req.auth.userId;
   if (!row || (!isOwner && !VISIBLE_STATUSES.includes(row.status))) {

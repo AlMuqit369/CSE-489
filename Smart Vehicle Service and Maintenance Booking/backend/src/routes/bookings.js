@@ -17,6 +17,7 @@ const { invoiceDraft, loadInvoice } = require('../invoiceData');
 const { REVIEW_EDIT_DAYS, loadReview, refreshGarageRating } = require('../reviewData');
 const { recordDeliveredBooking } = require('../maintenanceData');
 const { moveStock, partsUsedOn } = require('../inventoryData');
+const { ownerGarage } = require('../garageData');
 
 // Service booking: customers book a garage service for one of their vehicles;
 // garage owners accept, reject, start and complete bookings.
@@ -505,15 +506,21 @@ router.post('/', requireRole('customer'), async (req, res) => {
   }
 });
 
-// GET /api/bookings   (customer: their bookings; garage owner: their garage's
-// bookings; mechanic: the jobs assigned to them)
+// GET /api/bookings   (customer: their bookings; garage owner: the bookings of
+// the branch they are working on; mechanic: the jobs assigned to them)
 router.get('/', requireRole('customer', 'garage_owner', 'mechanic'), async (req, res) => {
-  const column = { customer: 'b.customer_user_id', garage_owner: 'g.owner_user_id', mechanic: 'ma.mechanic_user_id' }[
-    req.auth.role
-  ];
-  const [rows] = await getPool().query(
-    `${SELECT_BOOKING} WHERE ${column} = ? ORDER BY b.scheduled_start DESC LIMIT 200`,
-    [req.auth.userId],
+  const db = getPool();
+  let filter;
+  if (req.auth.role === 'garage_owner') {
+    const garage = await ownerGarage(db, req.auth);
+    if (!garage) return res.json({ bookings: [] });
+    filter = ['b.garage_id = ?', garage.id];
+  } else {
+    filter = [req.auth.role === 'customer' ? 'b.customer_user_id = ?' : 'ma.mechanic_user_id = ?', req.auth.userId];
+  }
+  const [rows] = await db.query(
+    `${SELECT_BOOKING} WHERE ${filter[0]} ORDER BY b.scheduled_start DESC LIMIT 200`,
+    [filter[1]],
   );
   res.json({ bookings: rows.map((r) => toBooking(r, req.auth)) });
 });

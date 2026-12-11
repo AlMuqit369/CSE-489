@@ -169,7 +169,7 @@ Table vehicles {
 
 Table garages {
   id int [pk, increment]
-  owner_user_id int [not null, unique, note: 'MVP: one garage per owner']
+  owner_user_id int [not null, note: 'an owner can run several branches; each new one is verified by an admin']
   name varchar(160) [not null]
   description text
   business_phone varchar(30) [not null]
@@ -177,7 +177,7 @@ Table garages {
   whatsapp_number varchar(30)
   address varchar(255) [not null]
   area varchar(100)
-  latitude decimal(10,7)
+  latitude decimal(10,7) [note: 'pinned on the map by the owner; required for new branches']
   longitude decimal(10,7)
   opening_hours json [note: '{"opens_at": "HH:MM", "closes_at": "HH:MM"}; bookings default to 09:00-18:00 when null']
   status garage_status [not null, default: 'pending', note: 'only verified garages are shown to customers and can be booked']
@@ -190,6 +190,7 @@ Table garages {
   updated_at datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'ON UPDATE CURRENT_TIMESTAMP']
 
   Indexes {
+    owner_user_id [name: 'idx_garages_owner']
     (latitude, longitude) [name: 'idx_garages_location']
   }
 }

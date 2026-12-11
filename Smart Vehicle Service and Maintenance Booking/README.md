@@ -191,6 +191,23 @@ Vehicles now include `last_service_date`, `next_reminder` and `due_reminders`. I
 
 Booking details for garage staff now include `parts_used` and `can_use_parts`.
 
+**Feature 12 – Shop map, nearby search & branches**
+- Maps are free: **OpenStreetMap** tiles through `flutter_map` (no API key or billing), the phone's GPS through `geolocator`, distances worked out by the API (haversine), and **Directions** open Google Maps with a link.
+- **Garage owners** pin their garage on a map (move the map under the pin, or *Use my location*). New garages must be pinned; customers then see the distance and get directions.
+- **Branches**: an owner can **open a new branch** at another location from *My garage*. Each new branch waits for an **admin to verify it**, like the first garage; later edits to a verified branch go live without approval. *Switch* picks the branch to work on: its profile, services, mechanics, bookings and inventory are kept separately (the app sends the branch as the `X-Garage-Id` header).
+- **Customers** (*Garages* tab): **Near me** asks for location only when tapped, then lists garages **nearest first** with "2.5 km away", and filters *Within 2 / 5 / 10 km*. If GPS is off or not allowed, they **pick the place on the map** instead. A **List / Map** switch shows the garages as pins; tapping a pin shows the garage card.
+- **Garage details** show the distance, a small map, and **Call**, **WhatsApp** (opens a chat with a greeting) and **Directions** buttons.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| GET | `/api/garages?search=&service_id=&lat=&lng=&max_km=&sort=distance\|rating` (each garage has `distance_km` when `lat`/`lng` are sent) | signed-in users |
+| GET | `/api/garages/:id?lat=&lng=` | signed-in users |
+| GET | `/api/garages/mine/branches` | garage owner |
+| POST | `/api/garages/mine/branches` (same fields as the profile; `latitude`/`longitude` required) → pending branch | garage owner |
+| PUT | `/api/garages/mine` (now takes `latitude`, `longitude`; edits the branch in `X-Garage-Id`) | garage owner |
+
+Owner endpoints (`/garages/mine/*`, `/bookings`, `/inventory`) work on the branch named by the `X-Garage-Id` header, or the owner's first garage without it. Older databases drop the old one-garage-per-owner rule on the next API start.
+
 ## 1. Start MySQL (XAMPP)
 
 1. Install XAMPP from https://www.apachefriends.org/download.html
@@ -235,8 +252,9 @@ npm run seed:demo
 ```
 
 Creates a vehicle-owner account, two garage-owner accounts, a **mechanic** on
-the verified garage's staff and an **admin** account. It also adds a **verified** garage with 4 priced services, a second
-garage that is **waiting for verification**, one vehicle, and 5 spare parts in
+the verified garage's staff and an **admin** account. It also adds a **verified** garage with 4 priced services,
+a second verified **branch** of it in Uttara (car wash), a garage that is **waiting for verification**
+(all three pinned on the map), one vehicle, and 5 spare parts in
 the verified garage's inventory (one low, one out of stock), so you can sign
 in and book, or review the garage as the admin, right away.
 The logins (email or phone + password) are listed at the top of

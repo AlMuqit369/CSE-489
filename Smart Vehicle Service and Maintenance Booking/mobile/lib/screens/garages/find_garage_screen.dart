@@ -4,14 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/garage.dart';
+import '../../models/geo.dart';
 import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
+import '../../services/location_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/shop_map.dart';
+import '../location_picker_screen.dart';
 import '../reviews/review_widgets.dart';
 import 'garage_details_screen.dart';
 
-/// Customer tab: search garages by name/area and filter by service.
+/// Customer tab: search garages by name/area, filter by service, and with
+/// "Near me" see how far each one is, nearest first, as a list or on a map.
 class FindGarageScreen extends StatefulWidget {
   const FindGarageScreen({super.key});
 
@@ -25,6 +30,15 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
 
   List<ServiceCategory> _categories = const [];
   int? _serviceId;
+
+  /// The customer's position (GPS or picked on the map), or null.
+  GeoPoint? _here;
+  bool _hereFromGps = false;
+  bool _locating = false;
+  double? _maxKm;
+  bool _showMap = false;
+  int? _selectedId;
+
   List<Garage> _garages = const [];
   bool _loading = true;
   String? _error;
@@ -62,7 +76,7 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
       _error = null;
     });
     try {
-      final garages = await _api.search(query: _search.text, serviceId: _serviceId);
+      final garages = await _api.search(query: _search.text, serviceId: _serviceId, near: _here, maxKm: _maxKm);
       if (!mounted || id != _requestId) return;
       setState(() => _garages = garages);
     } on ApiException catch (e) {
@@ -71,6 +85,65 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
     } finally {
       if (mounted && id == _requestId) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _nearMe() async {
+    setState(() => _locating = true);
+    try {
+      final here = await context.read<LocationService>().current();
+      if (!mounted) return;
+      setState(() {
+        _here = here;
+        _hereFromGps = true;
+      });
+      _load();
+    } on LocationException catch (e) {
+      if (!mounted) return;
+      setState(() => _locating = false);
+      // GPS off or not allowed: offer to pick the location by hand.
+      final pick = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Location not available'),
+          content: Text(e.message),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(
+              key: const Key('near-pick-on-map'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Pick on map'),
+            ),
+          ],
+        ),
+      );
+      if (pick == true && mounted) await _pickLocation();
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<void> _pickLocation() async {
+    final picked = await Navigator.of(context).push<GeoPoint>(MaterialPageRoute(
+      builder: (_) => LocationPickerScreen(
+        initial: _here,
+        title: 'Your location',
+        hint: 'Move the map so the pin is where you are (or where the car is).',
+      ),
+    ));
+    if (picked == null || !mounted) return;
+    setState(() {
+      _here = picked;
+      _hereFromGps = false;
+    });
+    _load();
+  }
+
+  void _clearLocation() {
+    setState(() {
+      _here = null;
+      _maxKm = null;
+    });
+    _load();
   }
 
   void _onSearchChanged(String _) {
@@ -122,10 +195,140 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 4),
-          Expanded(child: RefreshIndicator(onRefresh: _load, child: _results())),
+          _locationBar(),
+          Expanded(
+            child: _showMap && _garages.isNotEmpty
+                ? _mapView()
+                : RefreshIndicator(onRefresh: _load, child: _results()),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _locationBar() {
+    final here = _here;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: here == null
+                      ? OutlinedButton.icon(
+                  key: const Key('near-me'),
+                  onPressed: _locating ? null : _nearMe,
+                  icon: _locating
+                      ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.near_me_outlined, size: 18),
+                  label: const Text('Near me'),
+                )
+                      : InputChip(
+                    key: const Key('near-chip'),
+                    avatar: Icon(_hereFromGps ? Icons.my_location : Icons.pin_drop_outlined, size: 18),
+                    label: Text(_hereFromGps ? 'Near me' : 'Near picked place', overflow: TextOverflow.ellipsis),
+                    tooltip: 'Change the place',
+                    onPressed: _pickLocation,
+                    onDeleted: _clearLocation,
+                    deleteButtonTooltipMessage: 'Stop sorting by distance',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SegmentedButton<bool>(
+                key: const Key('garage-view'),
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                segments: const [
+                  ButtonSegment(value: false, icon: Icon(Icons.view_list_outlined, size: 18), tooltip: 'List'),
+                  ButtonSegment(value: true, icon: Icon(Icons.map_outlined, size: 18), tooltip: 'Map'),
+                ],
+                selected: {_showMap},
+                onSelectionChanged: (v) => setState(() => _showMap = v.first),
+              ),
+            ],
+          ),
+          if (here != null)
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final km in const [null, 2.0, 5.0, 10.0])
+                  ChoiceChip(
+                    key: Key('within-${km?.toInt() ?? 'any'}'),
+                    visualDensity: VisualDensity.compact,
+                    showCheckmark: false,
+                    label: Text(km == null ? 'Any distance' : 'Within ${km.toInt()} km'),
+                    selected: _maxKm == km,
+                    onSelected: (_) {
+                      setState(() => _maxKm = km);
+                      _load();
+                    },
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _open(Garage g) => Navigator.of(context).push(
+    MaterialPageRoute(builder: (_) => GarageDetailsScreen(garageId: g.id, initial: g, near: _here)),
+  );
+
+  Widget _mapView() {
+    final onMap = _garages.where((g) => g.location != null).toList();
+    final selected = onMap.where((g) => g.id == _selectedId).firstOrNull;
+    final center = _here ?? (onMap.isEmpty ? GeoPoint.dhaka : onMap.first.location!);
+    return Stack(
+      children: [
+        ShopMap(
+          key: const Key('garage-map'),
+          center: center,
+          zoom: 12,
+          fitPins: true,
+          fitPadding: const EdgeInsets.fromLTRB(48, 80, 48, 180), // room for the garage card
+          onTap: (_) => setState(() => _selectedId = null),
+          pins: [
+            if (_here != null) MapPin(point: _here!, icon: Icons.person_pin_circle, color: AppColors.accent),
+            for (final g in onMap)
+              MapPin(
+                key: Key('garage-pin-${g.id}'),
+                point: g.location!,
+                icon: Icons.location_on,
+                color: AppColors.primary,
+                selected: g.id == _selectedId,
+                onTap: () => setState(() => _selectedId = g.id),
+              ),
+          ],
+        ),
+        if (onMap.length < _garages.length)
+          Positioned(
+            top: 8,
+            left: 20,
+            right: 20,
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  '${_garages.length - onMap.length} of ${_garages.length} not on the map yet',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              ),
+            ),
+          ),
+        if (selected != null)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 28,
+            child: GarageCard(key: const Key('garage-map-card'), garage: selected, onTap: () => _open(selected)),
+          ),
+      ],
     );
   }
 
@@ -159,7 +362,7 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
         EmptyState(
           icon: Icons.search_off,
           title: 'No garages found',
-          message: 'Try a different name, area or service.',
+          message: 'Try a different name, area, service or distance.',
         ),
       ]);
     }
@@ -170,17 +373,12 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
       itemBuilder: (context, i) {
         if (i == 0) {
           return Text(
-            '${_garages.length} garage${_garages.length == 1 ? '' : 's'} found',
+            '${_garages.length} garage${_garages.length == 1 ? '' : 's'} found${_here == null ? '' : ', nearest first'}',
             style: const TextStyle(color: AppColors.muted),
           );
         }
         final g = _garages[i - 1];
-        return GarageCard(
-          garage: g,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => GarageDetailsScreen(garageId: g.id, initial: g)),
-          ),
-        );
+        return GarageCard(garage: g, onTap: () => _open(g));
       },
     );
   }
@@ -237,6 +435,19 @@ class GarageCard extends StatelessWidget {
                       '${garage.services.length} service${garage.services.length == 1 ? '' : 's'}',
                       style: const TextStyle(color: AppColors.muted, fontSize: 12),
                     ),
+                    if (garage.distanceLabel != null)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.near_me, size: 14, color: AppColors.primary),
+                          const SizedBox(width: 2),
+                          Text(
+                            garage.distanceLabel!,
+                            key: Key('garage-distance-${garage.id}'),
+                            style: const TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ],
