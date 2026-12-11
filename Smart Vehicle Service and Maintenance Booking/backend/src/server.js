@@ -11,6 +11,7 @@ const adminRoutes = require('./routes/admin');
 const inventoryRoutes = require('./routes/inventory');
 const productRoutes = require('./routes/products');
 const chatRoutes = require('./routes/chats');
+const orderRoutes = require('./routes/orders');
 
 const app = express();
 
@@ -32,6 +33,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/chats', chatRoutes);
+app.use('/api/orders', orderRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Not found.' }));
 

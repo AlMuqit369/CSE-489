@@ -9,6 +9,8 @@ import '../admin/admin_overview_section.dart';
 import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
 import '../../state/chat_controller.dart';
+import '../../state/orders_controller.dart';
+import '../orders/orders_screen.dart';
 import '../chat/chats_screen.dart';
 import '../../state/inventory_controller.dart';
 import '../bookings/bookings_screen.dart';
@@ -157,6 +159,16 @@ class HomeScreen extends StatelessWidget {
               label: 'Shop parts & accessories',
               onTap: () => onShortcut?.call(HomeShortcut.shop),
             ),
+            const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final active = context.watch<OrdersController>().activeCount;
+              return _ActionTile(
+                key: const Key('home-orders'),
+                icon: Icons.receipt_long_outlined,
+                label: active == 0 ? 'My orders' : 'My orders · $active active',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OrdersScreen())),
+              );
+            }),
             const SizedBox(height: 20),
           ],
           if (user.role == UserRole.garageOwner) ...[
@@ -168,6 +180,16 @@ class HomeScreen extends StatelessWidget {
                     ? 'No new booking requests'
                     : '$requests new booking request${requests == 1 ? '' : 's'}',
                 onTap: () => onShortcut?.call(HomeShortcut.bookings),
+              );
+            }),
+            const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final fresh = context.watch<OrdersController>().newCount;
+              return _ActionTile(
+                key: const Key('home-shop-orders'),
+                icon: Icons.shopping_bag_outlined,
+                label: fresh == 0 ? 'Shop orders' : '$fresh new shop order${fresh == 1 ? '' : 's'} to confirm',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OrdersScreen())),
               );
             }),
             const SizedBox(height: 12),

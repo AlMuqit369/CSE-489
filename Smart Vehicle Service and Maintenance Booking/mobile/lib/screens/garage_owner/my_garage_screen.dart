@@ -8,6 +8,8 @@ import '../../state/bookings_controller.dart';
 import '../../state/inventory_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../orders/order_widgets.dart';
+import 'delivery_settings_screen.dart';
 import 'garage_profile_form_screen.dart';
 import 'garage_services_screen.dart';
 import '../reviews/garage_reviews_screen.dart';
@@ -266,6 +268,32 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
                       const Text('Customer reviews', style: TextStyle(fontWeight: FontWeight.w600)),
                       const SizedBox(height: 2),
                       RatingBadge(average: g.averageRating, count: g.reviewCount),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: AppColors.muted),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          AppCard(
+            key: const Key('garage-delivery'),
+            onTap: () async {
+              final saved = await Navigator.of(context).push<Garage>(MaterialPageRoute(
+                builder: (_) => DeliverySettingsScreen(garage: g),
+              ));
+              if (saved != null && mounted) _load();
+            },
+            child: Row(
+              children: [
+                const Icon(Icons.local_shipping_outlined, color: AppColors.primary),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Home delivery', style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text(deliveryLabel(g.delivery), style: const TextStyle(color: AppColors.muted)),
                     ],
                   ),
                 ),

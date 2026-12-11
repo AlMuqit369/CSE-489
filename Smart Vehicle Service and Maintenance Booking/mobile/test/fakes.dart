@@ -2,6 +2,7 @@ import 'package:smart_vehicle_service/models/admin.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/booking.dart';
 import 'package:smart_vehicle_service/models/chat.dart';
+import 'package:smart_vehicle_service/models/order.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
 import 'package:smart_vehicle_service/models/geo.dart';
 import 'package:smart_vehicle_service/models/inventory.dart';
@@ -14,6 +15,7 @@ import 'package:smart_vehicle_service/models/review.dart';
 import 'package:smart_vehicle_service/services/admin_api.dart';
 import 'package:smart_vehicle_service/services/booking_api.dart';
 import 'package:smart_vehicle_service/services/chat_api.dart';
+import 'package:smart_vehicle_service/services/order_api.dart';
 import 'package:smart_vehicle_service/models/vehicle.dart';
 import 'package:smart_vehicle_service/services/api_client.dart';
 import 'package:smart_vehicle_service/services/garage_api.dart';
@@ -466,6 +468,20 @@ class FakeGarageApi implements GarageApi {
     final g = _fromInput(i, id: mine?.id ?? 99, status: GarageStatus.pending, services: mine?.services ?? const []);
     _replaceMine(g);
     return g;
+  }
+
+  DeliveryTerms? savedDelivery;
+
+  @override
+  Future<Garage> saveDelivery(DeliveryTerms terms) async {
+    savedDelivery = terms;
+    final g = mine!;
+    final updated = Garage(
+      id: g.id, name: g.name, businessPhone: g.businessPhone, address: g.address, area: g.area, status: g.status,
+      services: g.services, location: g.location, delivery: terms,
+    );
+    _replaceMine(updated);
+    return updated;
   }
 
   @override
@@ -1913,6 +1929,7 @@ class FakeProductApi implements ProductApi {
     GeoPoint? shopLocation = const GeoPoint(23.7465, 90.376),
     String? whatsApp = '01811111111',
     String phone = '01811111111',
+    DeliveryTerms delivery = const DeliveryTerms.none(),
   }) => Product(
     id: id,
     name: name,
@@ -1930,6 +1947,7 @@ class FakeProductApi implements ProductApi {
       phone: phone,
       whatsApp: whatsApp,
       location: shopLocation,
+      delivery: delivery,
     ),
   );
 
@@ -1958,6 +1976,7 @@ class FakeProductApi implements ProductApi {
         distanceKm: near.distanceTo(s.location!),
         rating: s.rating,
         reviewCount: s.reviewCount,
+        delivery: s.delivery,
       ),
     );
   }
@@ -2008,6 +2027,224 @@ class FakeProductApi implements ProductApi {
     ),
     near,
   );
+}
+
+/// Orders kept in memory. [shopSide] answers as the shop owner would see
+/// them (actions for the shop), otherwise as the customer.
+class FakeOrderApi implements OrderApi {
+  FakeOrderApi({this.products = const [], this.shopSide = false});
+
+  /// Products that can be ordered (prices and shops come from here).
+  final List<Product> products;
+  final bool shopSide;
+  final List<ShopOrder> orders = [];
+  final List<CheckoutInput> placed = [];
+  int _next = 1;
+
+  /// Adds an order as if a customer had placed it.
+  ShopOrder seed({
+    required List<(String, double, int)> items,
+    Fulfilment fulfilment = Fulfilment.pickup,
+    OrderPayMethod pay = OrderPayMethod.cash,
+    double fee = 0,
+    String customer = 'Rina Akter',
+  }) {
+    final total = items.fold<double>(0, (s, i) => s + i.$2 * i.$3);
+    final o = _build(
+      id: _next++,
+      items: [for (final i in items) OrderItem(name: i.$1, unit: 'piece', unitPrice: i.$2, originalPrice: i.$2, quantity: i.$3, lineTotal: i.$2 * i.$3)],
+      itemsTotal: total,
+      fee: fee,
+      fulfilment: fulfilment,
+      payment: OrderPayment(method: pay, status: OrderPayStatus.unpaid),
+      customer: customer,
+      phone: '01799999999',
+      address: fulfilment == Fulfilment.delivery ? 'Flat 4B, Road 2, Dhanmondi' : null,
+      status: OrderStatus.placed,
+      shop: const OrderShop(id: 1, name: 'Greenline Auto Care', address: 'House 21, Road 7, Dhanmondi', phone: '01811111111'),
+    );
+    orders.add(o);
+    return o;
+  }
+
+  OrderActions _actions(OrderStatus s, Fulfilment f, OrderPayment p) {
+    final active = s.isActive;
+    if (!shopSide) {
+      return OrderActions(
+        canPay: p.method == OrderPayMethod.online && p.status == OrderPayStatus.unpaid && active,
+        canCancel: s == OrderStatus.placed,
+      );
+    }
+    final next = switch (s) {
+      OrderStatus.placed => OrderStatus.confirmed,
+      OrderStatus.confirmed => f == Fulfilment.pickup ? OrderStatus.ready : OrderStatus.outForDelivery,
+      OrderStatus.ready || OrderStatus.outForDelivery => OrderStatus.completed,
+      _ => null,
+    };
+    final finishing = s == OrderStatus.ready || s == OrderStatus.outForDelivery;
+    return OrderActions(
+      nextStatus: next,
+      canComplete: finishing && p.isPaid,
+      canMarkCash: p.method == OrderPayMethod.cash && !p.isPaid && active && s != OrderStatus.placed,
+      canCancel: active,
+    );
+  }
+
+  ShopOrder _build({
+    required int id,
+    required List<OrderItem> items,
+    required double itemsTotal,
+    required double fee,
+    required Fulfilment fulfilment,
+    required OrderPayment payment,
+    required String customer,
+    required String phone,
+    required OrderStatus status,
+    required OrderShop shop,
+    String? address,
+    String? note,
+    String? cancelReason,
+    bool cancelledByShop = false,
+    List<OrderHistoryEntry> history = const [],
+  }) => ShopOrder(
+    id: id,
+    code: 'ORD-2026-${id.toString().padLeft(5, '0')}',
+    status: status,
+    fulfilment: fulfilment,
+    itemsTotal: itemsTotal,
+    deliveryFee: fee,
+    total: itemsTotal + fee,
+    payment: payment,
+    shop: shop,
+    customerName: customer,
+    contactPhone: phone,
+    deliveryAddress: address,
+    note: note,
+    cancelReason: cancelReason,
+    cancelledByShop: cancelledByShop,
+    itemCount: items.length,
+    unitCount: items.fold(0, (s, i) => s + i.quantity),
+    firstItem: items.isEmpty ? null : items.first.name,
+    items: items,
+    history: history.isEmpty ? [OrderHistoryEntry(status: status, note: 'Order placed', at: DateTime.now())] : history,
+    actions: _actions(status, fulfilment, payment),
+    createdAt: DateTime.now(),
+  );
+
+  ShopOrder _copy(ShopOrder o, {OrderStatus? status, OrderPayment? payment, String? cancelReason, String? note}) => _build(
+    id: o.id,
+    items: o.items,
+    itemsTotal: o.itemsTotal,
+    fee: o.deliveryFee,
+    fulfilment: o.fulfilment,
+    payment: payment ?? o.payment,
+    customer: o.customerName,
+    phone: o.contactPhone,
+    status: status ?? o.status,
+    shop: o.shop,
+    address: o.deliveryAddress,
+    note: o.note,
+    cancelReason: cancelReason ?? o.cancelReason,
+    cancelledByShop: shopSide && status == OrderStatus.cancelled,
+    history: [...o.history, OrderHistoryEntry(status: status ?? o.status, note: note, at: DateTime.now())],
+  );
+
+  void _replace(ShopOrder o) => orders[orders.indexWhere((x) => x.id == o.id)] = o;
+
+  ShopOrder _find(int id) => orders.firstWhere((o) => o.id == id,
+      orElse: () => throw const ApiException('Order not found.', statusCode: 404));
+
+  @override
+  Future<OrderList> list({OrderFilter? filter}) async {
+    bool keep(ShopOrder o) => switch (filter) {
+      OrderFilter.active => o.status.isActive,
+      OrderFilter.completed => o.status == OrderStatus.completed,
+      OrderFilter.cancelled => o.status == OrderStatus.cancelled,
+      null => true,
+    };
+    return OrderList(
+      orders: orders.reversed.where(keep).toList(),
+      newCount: orders.where((o) => o.status == OrderStatus.placed).length,
+      activeCount: orders.where((o) => o.status.isActive).length,
+    );
+  }
+
+  @override
+  Future<ShopOrder> get(int id) async => _find(id);
+
+  @override
+  Future<ShopOrder> place(CheckoutInput input) async {
+    placed.add(input);
+    final lines = [
+      for (final l in input.lines)
+        () {
+          final p = products.firstWhere((p) => p.id == l.productId);
+          return OrderItem(
+            productId: p.id, name: p.name, unit: p.unit, unitPrice: p.finalPrice, originalPrice: p.price,
+            quantity: l.quantity, lineTotal: p.finalPrice * l.quantity, discount: p.discount,
+          );
+        }(),
+    ];
+    final shop = products.firstWhere((p) => p.shop.id == input.shopId).shop;
+    final o = _build(
+      id: _next++,
+      items: lines,
+      itemsTotal: lines.fold(0, (s, l) => s + l.lineTotal),
+      fee: input.fulfilment == Fulfilment.delivery ? shop.delivery.fee : 0,
+      fulfilment: input.fulfilment,
+      payment: OrderPayment(method: input.payMethod, status: OrderPayStatus.unpaid),
+      customer: 'Alex Morgan',
+      phone: input.contactPhone,
+      address: input.deliveryAddress,
+      note: input.note,
+      status: OrderStatus.placed,
+      shop: OrderShop(id: shop.id, name: shop.name, address: shop.address, phone: shop.phone, location: shop.location),
+    );
+    orders.add(o);
+    return o;
+  }
+
+  @override
+  Future<ShopOrder> setStatus(int id, OrderStatus status, {String? reason}) async {
+    final o = _find(id);
+    if (status == OrderStatus.cancelled) {
+      if (!o.actions.canCancel) throw const ApiException('This order can no longer be cancelled.', statusCode: 409);
+      final refunded = o.payment.isPaid
+          ? OrderPayment(method: o.payment.method, status: OrderPayStatus.refunded, via: o.payment.via, reference: o.payment.reference)
+          : null;
+      final c = _copy(o, status: status, payment: refunded, cancelReason: reason, note: 'Cancelled');
+      _replace(c);
+      return c;
+    }
+    if (status != o.actions.nextStatus || (status == OrderStatus.completed && !o.actions.canComplete)) {
+      throw const ApiException('Not allowed now.', statusCode: 409);
+    }
+    final c = _copy(o, status: status, note: status.label);
+    _replace(c);
+    return c;
+  }
+
+  @override
+  Future<ShopOrder> cashReceived(int id) async {
+    final o = _find(id);
+    if (!o.actions.canMarkCash) throw const ApiException('Confirm the order before recording cash.', statusCode: 409);
+    final c = _copy(o, payment: OrderPayment(method: o.payment.method, status: OrderPayStatus.paid, paidAt: DateTime.now()), note: 'Cash received');
+    _replace(c);
+    return c;
+  }
+
+  @override
+  Future<ShopOrder> pay(int id, OnlinePayVia via, {bool simulateFailure = false}) async {
+    final o = _find(id);
+    if (simulateFailure) throw const ApiException('The payment was declined (sandbox). Nothing was charged; try again.', statusCode: 402);
+    final c = _copy(
+      o,
+      payment: OrderPayment(method: o.payment.method, status: OrderPayStatus.paid, via: via, reference: 'SBX-TEST01', paidAt: DateTime.now()),
+      note: 'Paid online',
+    );
+    _replace(c);
+    return c;
+  }
 }
 
 /// One fake conversation and its messages.

@@ -8,11 +8,14 @@ import '../../models/product.dart';
 import '../../services/api_client.dart';
 import '../../services/links.dart';
 import '../../services/product_api.dart';
+import '../../state/cart_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/product_widgets.dart';
 import '../chat/chat_screen.dart';
 import '../garages/garage_details_screen.dart';
+import '../orders/cart_screen.dart';
+import '../orders/order_widgets.dart';
 
 /// A product in the shop: photos, price and discount, stock, description and
 /// the shop selling it, with WhatsApp, call and directions to contact it.
@@ -68,7 +71,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Product')),
+      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Product'), actions: const [CartButton()]),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -113,7 +116,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   const SizedBox(height: 8),
                   _shopCard(p),
                   const SizedBox(height: 12),
-                  FilledButton.icon(
+                  _addToCart(p),
+                  const SizedBox(height: 8),
+                  FilledButton.tonalIcon(
                     key: const Key('product-message'),
                     onPressed: () => openShopChat(context, garageId: p.shop.id, product: p),
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
@@ -133,6 +138,53 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _addToCart(Product p) {
+    final cart = context.watch<CartController>();
+    final inCart = cart.quantityOf(p.id);
+    final full = inCart >= CartController.limitFor(p);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
+          key: const Key('product-add-to-cart'),
+          onPressed: !p.inStock || full
+              ? null
+              : () {
+                  cart.add(p);
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(
+                      persist: false, // a snack bar with an action would otherwise stay until dismissed
+                      content: Text('${p.name} added to your cart.'),
+                      action: SnackBarAction(
+                        label: 'View cart',
+                        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CartScreen())),
+                      ),
+                    ));
+                },
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          icon: const Icon(Icons.add_shopping_cart),
+          label: Text(!p.inStock
+              ? 'Out of stock'
+              : full
+                  ? 'All ${CartController.limitFor(p)} left are in your cart'
+                  : inCart > 0
+                      ? 'Add another ($inCart in cart)'
+                      : 'Add to cart · ${formatBdt(p.finalPrice)}'),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            deliveryLabel(p.shop.delivery),
+            key: const Key('product-delivery'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
+        ),
+      ],
     );
   }
 

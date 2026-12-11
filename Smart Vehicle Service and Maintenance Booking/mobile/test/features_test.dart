@@ -27,6 +27,7 @@ Future<void> pumpSignedIn(
   FakeProductApi? products,
   FakePhotoPicker? photos,
   FakeChatApi? chats,
+  FakeOrderApi? orders,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
@@ -55,6 +56,7 @@ Future<void> pumpSignedIn(
     productApi: products ?? FakeProductApi(),
     photoPicker: photos ?? FakePhotoPicker(),
     chatApi: chats ?? FakeChatApi(),
+    orderApi: orders ?? FakeOrderApi(shopSide: role == UserRole.garageOwner),
     chatSettings: const ChatSettings.noPolling(),
     location: location ?? FakeLocationService(),
     links: links ?? FakeLinks(),
@@ -187,6 +189,7 @@ void main() {
       expect(find.text('Greenline Auto Care'), findsOneWidget);
       expect(find.text('Pending verification'), findsOneWidget);
 
+      await tester.scrollUntilVisible(find.byKey(const Key('garage-manage-services')), 300, scrollable: find.byType(Scrollable).first);
       await tap(tester, find.byKey(const Key('garage-manage-services')));
       await tap(tester, find.byKey(const Key('service-1')));
       await tap(tester, find.byKey(const Key('services-save')));

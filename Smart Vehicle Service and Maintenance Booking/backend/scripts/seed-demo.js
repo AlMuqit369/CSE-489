@@ -17,6 +17,7 @@
  * on Greenline's staff for jobs to be assigned to, and some spare parts in
  * Greenline's inventory (one low on stock, one out of stock). Four of the parts,
  * and a car shampoo at the Uttara branch, are listed in the shop (two on sale).
+ * Greenline delivers shop orders (৳80, up to 15 km); Uttara is pickup only.
  */
 const bcrypt = require('bcryptjs');
 const { initDatabase } = require('../src/db');
@@ -118,6 +119,12 @@ async function main() {
     email: 'garage@demo.test', whatsapp: '01811111111', address: 'House 21, Road 7, Dhanmondi', area: 'Dhanmondi',
     lat: 23.7465, lng: 90.376, hours: { opens_at: '09:00', closes_at: '18:00' },
   }, { verified: true });
+
+  // Greenline delivers within 15 km for ৳80; the Uttara branch is pickup only.
+  await db.query(
+    'UPDATE garages SET offers_delivery = TRUE, delivery_fee = 80, delivery_radius_km = 15 WHERE id = ?',
+    [garage.id],
+  );
 
   // A second, verified branch of the same owner, for the map and branch switching.
   const branch = await upsertGarage(ids.owner, {

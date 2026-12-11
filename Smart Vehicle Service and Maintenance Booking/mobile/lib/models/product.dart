@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config/api_config.dart';
 import 'geo.dart';
+import 'order.dart';
 
 double? _optNum(Object? v) => (v as num?)?.toDouble();
 
@@ -66,6 +67,7 @@ class ProductShop {
     this.distanceKm,
     this.rating = 0,
     this.reviewCount = 0,
+    this.delivery = const DeliveryTerms.none(),
   });
 
   final int id;
@@ -78,6 +80,7 @@ class ProductShop {
   final double? distanceKm;
   final double rating;
   final int reviewCount;
+  final DeliveryTerms delivery;
 
   String? get distanceLabel => distanceKm == null ? null : '${formatDistance(distanceKm!)} away';
 
@@ -95,6 +98,7 @@ class ProductShop {
       distanceKm: _optNum(json['distance_km']),
       rating: _optNum(json['average_rating']) ?? 0,
       reviewCount: (json['review_count'] as num?)?.toInt() ?? 0,
+      delivery: DeliveryTerms.fromJson(json),
     );
   }
 }

@@ -31,6 +31,9 @@ function toGarage(row, services = []) {
     average_rating: Number(row.average_rating),
     review_count: Number(row.review_count || 0),
     status_note: row.status_note || null,
+    offers_delivery: Boolean(row.offers_delivery),
+    delivery_fee: Number(row.delivery_fee || 0),
+    delivery_radius_km: row.delivery_radius_km == null ? null : Number(row.delivery_radius_km),
     created_at: row.created_at,
     services,
   };

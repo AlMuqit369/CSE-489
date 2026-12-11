@@ -128,6 +128,29 @@ router.post('/mine/branches', requireRole('garage_owner'), async (req, res) => {
   return res.status(201).json({ garage: await garageResponse(rows[0]) });
 });
 
+// PUT /api/garages/mine/delivery  body: { offers_delivery, delivery_fee, delivery_radius_km }
+// Home delivery for shop orders, for the branch being worked on. No approval needed.
+router.put('/mine/delivery', requireRole('garage_owner'), async (req, res) => {
+  const garage = await findGarageByOwner(req.auth);
+  if (!garage) return res.status(404).json({ message: 'Set up your garage first.' });
+  const body = req.body || {};
+  const offers = body.offers_delivery === true;
+  const fee = body.delivery_fee === undefined || body.delivery_fee === null || body.delivery_fee === '' ? 0 : Number(body.delivery_fee);
+  const hasRadius = body.delivery_radius_km !== undefined && body.delivery_radius_km !== null && body.delivery_radius_km !== '';
+  const radius = hasRadius ? Number(body.delivery_radius_km) : null;
+  const errors = {};
+  if (!Number.isFinite(fee) || fee < 0 || fee > 10000) errors.delivery_fee = 'Enter a fee from 0 to 10,000.';
+  if (hasRadius && (!Number.isFinite(radius) || radius < 1 || radius > 200)) errors.delivery_radius_km = 'Enter 1 to 200 km, or leave it empty.';
+  if (offers && hasRadius && garage.latitude == null) errors.delivery_radius_km = 'Set your shop location on the map first.';
+  if (Object.keys(errors).length) return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+  await getPool().query(
+    'UPDATE garages SET offers_delivery = ?, delivery_fee = ?, delivery_radius_km = ? WHERE id = ?',
+    [offers, Math.round(fee * 100) / 100, radius == null ? null : Math.round(radius * 10) / 10, garage.id],
+  );
+  const [rows] = await getPool().query('SELECT * FROM garages WHERE id = ?', [garage.id]);
+  return res.json({ garage: await garageResponse(rows[0]) });
+});
+
 // PUT /api/garages/mine/services  body: { services: [{ service_id, starting_price, estimated_minutes, is_available }] }
 // Replaces the whole list in one transaction. Existing rows are updated in
 // place (not deleted and re-inserted) so bookings keep pointing at them.

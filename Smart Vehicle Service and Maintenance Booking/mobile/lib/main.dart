@@ -11,6 +11,7 @@ import 'services/token_storage.dart';
 import 'services/vehicle_api.dart';
 import 'services/booking_api.dart';
 import 'services/chat_api.dart';
+import 'services/order_api.dart';
 import 'services/inventory_api.dart';
 import 'services/links.dart';
 import 'services/location_service.dart';
@@ -19,7 +20,9 @@ import 'services/product_api.dart';
 import 'state/admin_changes.dart';
 import 'state/auth_controller.dart';
 import 'state/bookings_controller.dart';
+import 'state/cart_controller.dart';
 import 'state/chat_controller.dart';
+import 'state/orders_controller.dart';
 import 'state/inventory_controller.dart';
 import 'state/vehicles_controller.dart';
 import 'theme/app_theme.dart';
@@ -57,6 +60,7 @@ void main() {
     inventoryApi: HttpInventoryApi(client),
     productApi: HttpProductApi(client),
     chatApi: HttpChatApi(client),
+    orderApi: HttpOrderApi(client),
   ));
 }
 
@@ -71,6 +75,7 @@ class SmartVehicleApp extends StatelessWidget {
     required this.inventoryApi,
     required this.productApi,
     required this.chatApi,
+    required this.orderApi,
     this.chatSettings = const ChatSettings(),
     LocationService? location,
     Links? links,
@@ -92,6 +97,7 @@ class SmartVehicleApp extends StatelessWidget {
   final InventoryApi inventoryApi;
   final ProductApi productApi;
   final ChatApi chatApi;
+  final OrderApi orderApi;
   final ChatSettings chatSettings;
   final PhotoPicker photoPicker;
   final LocationService location;
@@ -110,6 +116,15 @@ class SmartVehicleApp extends StatelessWidget {
         Provider<ProductApi>.value(value: productApi),
         Provider<ChatSettings>.value(value: chatSettings),
         Provider<ChatApi>.value(value: chatApi),
+        Provider<OrderApi>.value(value: orderApi),
+        ChangeNotifierProxyProvider<AuthController, CartController>(
+          create: (_) => CartController(),
+          update: (_, auth, cart) => cart!..bindUser(auth.user),
+        ),
+        ChangeNotifierProxyProvider<AuthController, OrdersController>(
+          create: (_) => OrdersController(orderApi),
+          update: (_, auth, controller) => controller!..bindUser(auth.user),
+        ),
         ChangeNotifierProxyProvider<AuthController, ChatController>(
           create: (_) => ChatController(chatApi, chatSettings),
           update: (_, auth, controller) => controller!..bindUser(auth.user),

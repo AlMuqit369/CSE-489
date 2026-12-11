@@ -93,6 +93,9 @@ function toProduct(row, photos = []) {
       distance_km: row.distance_km == null ? null : Math.round(Number(row.distance_km) * 10) / 10,
       average_rating: Number(row.g_average_rating),
       review_count: Number(row.g_review_count || 0),
+      offers_delivery: Boolean(row.g_offers_delivery),
+      delivery_fee: Number(row.g_delivery_fee || 0),
+      delivery_radius_km: row.g_delivery_radius_km == null ? null : Number(row.g_delivery_radius_km),
     },
     updated_at: row.updated_at,
   };
@@ -101,7 +104,8 @@ function toProduct(row, photos = []) {
 const PRODUCT_SELECT = `
   p.*, g.name AS g_name, g.area AS g_area, g.address AS g_address, g.business_phone AS g_business_phone,
   g.whatsapp_number AS g_whatsapp_number, g.latitude AS g_latitude, g.longitude AS g_longitude,
-  g.average_rating AS g_average_rating, g.review_count AS g_review_count`;
+  g.average_rating AS g_average_rating, g.review_count AS g_review_count,
+  g.offers_delivery AS g_offers_delivery, g.delivery_fee AS g_delivery_fee, g.delivery_radius_km AS g_delivery_radius_km`;
 
 // What customers can see: listed, not archived, priced, at a verified garage.
 const PRODUCT_VISIBLE = `p.is_listed = 1 AND p.is_active = 1 AND p.selling_price > 0 AND g.status = 'verified'`;

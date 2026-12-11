@@ -72,6 +72,7 @@ Future<AuthController> pumpApp(WidgetTester tester, {FakeAuthApi? api, TokenStor
     productApi: FakeProductApi(),
     photoPicker: FakePhotoPicker(),
     chatApi: FakeChatApi(),
+    orderApi: FakeOrderApi(),
     chatSettings: const ChatSettings.noPolling(),
     location: FakeLocationService(),
     links: FakeLinks(),

@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/product_widgets.dart';
 import '../location_picker_screen.dart';
+import '../orders/order_widgets.dart';
 import 'product_details_screen.dart';
 
 /// Customer tab: parts and accessories that verified shops sell. Search,
@@ -129,6 +130,7 @@ class _ShopScreenState extends State<ShopScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.mint,
         title: Text(_oneShop ? 'Products at ${widget.garageName ?? 'this shop'}' : 'Shop'),
+        actions: const [CartButton()],
       ),
       body: RefreshIndicator(
         onRefresh: _load,

@@ -187,6 +187,9 @@ Table garages {
   verified_at datetime
   average_rating decimal(3,2) [not null, default: 0, note: 'recomputed from reviews']
   review_count int [not null, default: 0]
+  offers_delivery boolean [not null, default: false, note: 'delivers shop orders']
+  delivery_fee decimal(10,2) [not null, default: 0]
+  delivery_radius_km decimal(5,1) [null, note: 'null = no distance limit']
   created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
   updated_at datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'ON UPDATE CURRENT_TIMESTAMP']
 
@@ -658,6 +661,7 @@ Table inventory_transactions {
   unit_cost decimal(10,2) [note: 'stock-in only']
   supplier_name varchar(150) [note: 'stock-in only']
   note varchar(255) [note: 'required for adjustments']
+  order_id int [null, note: 'set for parts sold in a shop order (or put back when it is cancelled)']
   created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
 
   Indexes {
@@ -708,3 +712,84 @@ Ref: conversations.garage_id > garages.id [delete: cascade]
 Ref: chat_messages.conversation_id > conversations.id [delete: cascade]
 Ref: chat_messages.sender_user_id > users.id [delete: set null]
 Ref: chat_messages.product_id > inventory_parts.id [delete: set null]
+
+Table orders {
+  id int [pk, increment]
+  order_code varchar(30) [not null, unique, note: 'ORD-2026-00001']
+  customer_user_id int [not null]
+  garage_id int [not null, note: 'the shop or branch']
+  status order_status [not null, default: 'placed']
+  fulfilment varchar(10) [not null, note: 'pickup | delivery']
+  delivery_address varchar(255) [null]
+  delivery_latitude decimal(10,7) [null]
+  delivery_longitude decimal(10,7) [null]
+  contact_phone varchar(30) [not null]
+  customer_note varchar(500) [null]
+  items_total decimal(10,2) [not null]
+  delivery_fee decimal(10,2) [not null, default: 0, note: "the shop's fee when the order was placed"]
+  total_amount decimal(10,2) [not null]
+  payment_method varchar(20) [not null, note: 'cash | online_sandbox']
+  payment_status varchar(10) [not null, default: 'unpaid', note: 'unpaid | paid | refunded']
+  paid_via varchar(20) [null, note: 'card | mobile_banking (online)']
+  payment_reference varchar(120) [null, unique, note: 'SBX-... from the sandbox gateway']
+  paid_at datetime [null]
+  cancel_reason varchar(500) [null]
+  cancelled_by varchar(10) [null, note: 'customer | shop']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  completed_at datetime [null]
+
+  Note: 'Stock is taken when placed and put back when cancelled. Completed only once paid.'
+
+  Indexes {
+    (customer_user_id, created_at) [name: 'idx_orders_customer']
+    (garage_id, status, created_at) [name: 'idx_orders_garage']
+  }
+}
+
+Enum order_status {
+  placed
+  confirmed
+  ready [note: 'ready for pickup']
+  out_for_delivery
+  completed
+  cancelled
+}
+
+Table order_items {
+  id int [pk, increment]
+  order_id int [not null]
+  part_id int [null]
+  name varchar(160) [not null, note: 'copied, so the receipt never changes']
+  unit varchar(20) [not null]
+  unit_price decimal(10,2) [not null, note: 'paid (the sale price if there was one)']
+  original_price decimal(10,2) [not null]
+  quantity int [not null]
+  line_total decimal(10,2) [not null]
+
+  Indexes {
+    order_id [name: 'idx_order_items_order']
+  }
+}
+
+Table order_status_history {
+  id int [pk, increment]
+  order_id int [not null]
+  status varchar(30) [not null]
+  note varchar(500) [null]
+  changed_by_user_id int [null]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (order_id, id) [name: 'idx_order_history']
+  }
+}
+
+Ref: orders.customer_user_id > users.id [delete: cascade]
+Ref: orders.garage_id > garages.id [delete: cascade]
+Ref: order_items.order_id > orders.id [delete: cascade]
+Ref: order_items.part_id > inventory_parts.id [delete: set null]
+Ref: order_status_history.order_id > orders.id [delete: cascade]
+Ref: order_status_history.changed_by_user_id > users.id [delete: set null]
+// inventory_transactions.order_id points at orders.id (kept as a plain indexed column, no foreign key)
+Ref: inventory_transactions.order_id > orders.id

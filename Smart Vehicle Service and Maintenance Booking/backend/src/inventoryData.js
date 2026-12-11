@@ -121,9 +121,10 @@ async function inventorySummary(conn, garageId) {
 /** A part's movements, newest first. */
 async function loadMovements(conn, partId, limit = 50) {
   const [rows] = await conn.query(
-    `SELECT t.*, b.booking_code, u.full_name AS recorded_by
+    `SELECT t.*, b.booking_code, o.order_code, u.full_name AS recorded_by
        FROM inventory_transactions t
        LEFT JOIN bookings b ON b.id = t.booking_id
+       LEFT JOIN orders o ON o.id = t.order_id
        LEFT JOIN users u ON u.id = t.recorded_by_user_id
       WHERE t.part_id = ?
       ORDER BY t.id DESC
@@ -140,6 +141,8 @@ async function loadMovements(conn, partId, limit = 50) {
     note: r.note,
     booking_id: r.booking_id,
     booking_code: r.booking_code,
+    order_id: r.order_id,
+    order_code: r.order_code,
     recorded_by: r.recorded_by,
     created_at: r.created_at,
   }));
@@ -154,7 +157,7 @@ const unitLabel = (qty, unit) => `${qty} ${unit}`;
  * the part's current cost and supplier.
  * Returns { transactionId, quantityAfter } or { error: [status, body] }.
  */
-async function moveStock(conn, { garageId, partId, type, change, countedQuantity, unitCost, supplierName, note, bookingId, userId }) {
+async function moveStock(conn, { garageId, partId, type, change, countedQuantity, unitCost, supplierName, note, bookingId, orderId, userId }) {
   const [rows] = await conn.query(
     'SELECT * FROM inventory_parts WHERE id = ? AND garage_id = ? FOR UPDATE',
     [partId, garageId],
@@ -184,9 +187,9 @@ async function moveStock(conn, { garageId, partId, type, change, countedQuantity
   );
   const [result] = await conn.query(
     `INSERT INTO inventory_transactions
-       (part_id, booking_id, recorded_by_user_id, transaction_type, quantity, quantity_after, unit_cost, supplier_name, note)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [part.id, bookingId ?? null, userId ?? null, type, delta, after, unitCost ?? null, supplierName ?? null, note ?? null],
+       (part_id, booking_id, order_id, recorded_by_user_id, transaction_type, quantity, quantity_after, unit_cost, supplier_name, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [part.id, bookingId ?? null, orderId ?? null, userId ?? null, type, delta, after, unitCost ?? null, supplierName ?? null, note ?? null],
   );
   return { transactionId: result.insertId, quantityAfter: after };
 }

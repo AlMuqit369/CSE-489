@@ -237,6 +237,21 @@ Owner endpoints (`/garages/mine/*`, `/bookings`, `/inventory`) work on the branc
 | GET | `/api/chats/:id/messages?after=&before=` → newest 50, older with `before`, only newer with `after`; marks the chat read | customer, garage owner |
 | POST | `/api/chats/:id/messages` `{body, product_id?}` (1–2000 characters; the product must be listed by that shop) | customer, garage owner |
 
+**Feature 15 – Shop orders: cart, pickup or delivery, payment and receipt**
+- **Customers** tap **Add to cart** on a product (the cart icon is on the Shop tab and product pages). The cart groups items by shop; each shop is checked out on its own. At checkout they choose **pickup** or **home delivery** (only if the shop delivers: its fee is added, and if it delivers only up to some km, the address must be pinned on the map within that range), give a phone number and a note, and pay **cash** (at the shop or to the rider) or **online now** through the **sandbox** gateway (mobile banking or card; no real money, and "Simulate a decline" leaves the order unpaid to try again). *My orders* on Home lists active, completed and cancelled orders. The order page shows progress (Placed → Confirmed → Ready / On the way → Picked up / Delivered), every update, and once paid it is the **receipt** (items with discounts, delivery fee, total, payment method, transaction number and times). Customers can cancel until the shop confirms; after that they message the shop.
+- **Garage owners** see *N new shop orders to confirm* on Home and handle orders from all branches: **Confirm**, **Mark ready for pickup** or **Send out for delivery**, record **Cash received**, then **Mark picked up / delivered** (only once paid). They can cancel with a reason the customer sees. In *My garage → Home delivery* they turn delivery on, set the fee (0 = free) and an optional range in km, per branch, with no admin approval.
+- **Stock**: the items are taken from the shop's inventory when the order is placed (in one transaction, so two customers cannot both buy the last one) and put back if it is cancelled; the part's stock history says "Sold in order ORD-…". A cancelled order that was paid online is refunded (sandbox). Prices and names are copied into the order, so the receipt never changes.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| POST | `/api/orders` `{garage_id, items: [{product_id, quantity}], fulfilment: pickup\|delivery, delivery_address, delivery_latitude, delivery_longitude, contact_phone, payment_method: cash\|online, note}` | customer |
+| GET | `/api/orders?status=active\|completed\|cancelled` → orders and counts (`new`, `active`) | customer, garage owner |
+| GET | `/api/orders/:id` → items, history and what you can do next | customer, garage owner |
+| POST | `/api/orders/:id/status` `{status: confirmed\|ready\|out_for_delivery\|completed\|cancelled, reason}` | garage owner (customer: cancel while placed) |
+| POST | `/api/orders/:id/cash-received` | garage owner |
+| POST | `/api/orders/:id/pay` `{method: card\|mobile_banking, simulate: success\|failure}` (sandbox) | customer |
+| PUT | `/api/garages/mine/delivery` `{offers_delivery, delivery_fee, delivery_radius_km}` | garage owner |
+
 ## 1. Start MySQL (XAMPP)
 
 1. Install XAMPP from https://www.apachefriends.org/download.html

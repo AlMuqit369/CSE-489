@@ -67,6 +67,11 @@ CREATE TABLE IF NOT EXISTS garages (
   verified_at     DATETIME      NULL,
   average_rating  DECIMAL(3,2)  NOT NULL DEFAULT 0, -- kept up to date from reviews
   review_count    INT           NOT NULL DEFAULT 0,
+  -- Home delivery of shop orders: the shop decides whether it delivers, its
+  -- fee and how far (NULL = no distance limit). Changing it needs no approval.
+  offers_delivery    BOOLEAN       NOT NULL DEFAULT FALSE,
+  delivery_fee       DECIMAL(10,2) NOT NULL DEFAULT 0,
+  delivery_radius_km DECIMAL(5,1)  NULL,
   created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -466,10 +471,12 @@ CREATE TABLE IF NOT EXISTS inventory_transactions (
   unit_cost           DECIMAL(10,2) NULL,
   supplier_name       VARCHAR(150)  NULL,
   note                VARCHAR(255)  NULL,
+  order_id            INT           NULL, -- set for parts sold in a shop order (or put back when it is cancelled)
   created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_stock_part (part_id, created_at),
   KEY idx_stock_booking (booking_id),
+  KEY idx_stock_order (order_id),
   CONSTRAINT fk_stock_part FOREIGN KEY (part_id) REFERENCES inventory_parts (id) ON DELETE CASCADE,
   CONSTRAINT fk_stock_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE SET NULL,
   CONSTRAINT fk_stock_user FOREIGN KEY (recorded_by_user_id) REFERENCES users (id) ON DELETE SET NULL
@@ -552,4 +559,74 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   CONSTRAINT fk_msg_conversation FOREIGN KEY (conversation_id) REFERENCES conversations (id) ON DELETE CASCADE,
   CONSTRAINT fk_msg_sender FOREIGN KEY (sender_user_id) REFERENCES users (id) ON DELETE SET NULL,
   CONSTRAINT fk_msg_product FOREIGN KEY (product_id) REFERENCES inventory_parts (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Feature: Shop orders ---------------------------------------------------------
+-- A customer orders listed products from one shop, for pickup or home delivery
+-- (if the shop delivers), and pays cash (the shop marks it received) or online
+-- through the SANDBOX gateway (test mode, no real money). Stock is taken when
+-- the order is placed and put back if it is cancelled. Prices, names and the
+-- delivery fee are copied into the order so the receipt never changes.
+
+CREATE TABLE IF NOT EXISTS orders (
+  id                 INT           NOT NULL AUTO_INCREMENT,
+  order_code         VARCHAR(30)   NOT NULL,
+  customer_user_id   INT           NOT NULL,
+  garage_id          INT           NOT NULL,
+  status             ENUM('placed', 'confirmed', 'ready', 'out_for_delivery', 'completed', 'cancelled') NOT NULL DEFAULT 'placed',
+  fulfilment         ENUM('pickup', 'delivery') NOT NULL,
+  delivery_address   VARCHAR(255)  NULL,
+  delivery_latitude  DECIMAL(10,7) NULL,
+  delivery_longitude DECIMAL(10,7) NULL,
+  contact_phone      VARCHAR(30)   NOT NULL,
+  customer_note      VARCHAR(500)  NULL,
+  items_total        DECIMAL(10,2) NOT NULL,
+  delivery_fee       DECIMAL(10,2) NOT NULL DEFAULT 0,
+  total_amount       DECIMAL(10,2) NOT NULL,
+  payment_method     ENUM('cash', 'online_sandbox') NOT NULL,
+  payment_status     ENUM('unpaid', 'paid', 'refunded') NOT NULL DEFAULT 'unpaid',
+  paid_via           ENUM('card', 'mobile_banking') NULL, -- online payments
+  payment_reference  VARCHAR(120)  NULL,
+  paid_at            DATETIME      NULL,
+  cancel_reason      VARCHAR(500)  NULL,
+  cancelled_by       ENUM('customer', 'shop') NULL,
+  created_at         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  completed_at       DATETIME      NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_orders_code (order_code),
+  UNIQUE KEY uq_orders_payment (payment_reference),
+  KEY idx_orders_customer (customer_user_id, created_at),
+  KEY idx_orders_garage (garage_id, status, created_at),
+  CONSTRAINT fk_orders_customer FOREIGN KEY (customer_user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_orders_garage FOREIGN KEY (garage_id) REFERENCES garages (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id             INT           NOT NULL AUTO_INCREMENT,
+  order_id       INT           NOT NULL,
+  part_id        INT           NULL,
+  name           VARCHAR(160)  NOT NULL,
+  unit           VARCHAR(20)   NOT NULL,
+  unit_price     DECIMAL(10,2) NOT NULL, -- what the customer paid (the sale price if there was one)
+  original_price DECIMAL(10,2) NOT NULL,
+  quantity       INT           NOT NULL,
+  line_total     DECIMAL(10,2) NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_order_items_order (order_id),
+  CONSTRAINT fk_order_items_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
+  CONSTRAINT fk_order_items_part FOREIGN KEY (part_id) REFERENCES inventory_parts (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS order_status_history (
+  id                 INT          NOT NULL AUTO_INCREMENT,
+  order_id           INT          NOT NULL,
+  status             VARCHAR(30)  NOT NULL,
+  note               VARCHAR(500) NULL,
+  changed_by_user_id INT          NULL,
+  created_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_order_history (order_id, id),
+  CONSTRAINT fk_order_history_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
+  CONSTRAINT fk_order_history_user FOREIGN KEY (changed_by_user_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

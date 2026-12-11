@@ -1,6 +1,7 @@
 import '../models/geo.dart';
 import '../models/garage.dart';
 import '../models/mechanic.dart';
+import '../models/order.dart';
 import '../models/review.dart';
 import 'api_client.dart';
 
@@ -25,6 +26,9 @@ abstract class GarageApi {
 
   Future<Garage> saveMyGarage(GarageProfileInput input);
   Future<Garage> saveMyServices(List<OfferedService> services);
+
+  /// Whether this branch delivers shop orders, its fee and range.
+  Future<Garage> saveDelivery(DeliveryTerms terms);
 
   /// The garage's mechanics (active ones first).
   Future<List<Mechanic>> mechanics();
@@ -83,6 +87,9 @@ class HttpGarageApi implements GarageApi {
   @override
   Future<Garage> saveMyGarage(GarageProfileInput input) async =>
       _garage(await _client.put('/garages/mine', input.toJson()));
+
+  @override
+  Future<Garage> saveDelivery(DeliveryTerms terms) async => _garage(await _client.put('/garages/mine/delivery', terms.toJson()));
 
   @override
   Future<Garage> saveMyServices(List<OfferedService> services) async => _garage(
