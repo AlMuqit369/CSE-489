@@ -208,6 +208,21 @@ Booking details for garage staff now include `parts_used` and `can_use_parts`.
 
 Owner endpoints (`/garages/mine/*`, `/bookings`, `/inventory`) work on the branch named by the `X-Garage-Id` header, or the owner's first garage without it. Older databases drop the old one-garage-per-owner rule on the next API start.
 
+**Feature 13 – Shop: parts for sale with photos and discounts**
+- **Garage owners** sell parts from their inventory: *Edit* a part, turn on **Show in the shop**, pick a category, and add a **sale price** (the app shows "10% off") and a description. Listing needs a price but **no admin approval**; only verified garages' products are shown. On the part's page, **add up to 6 photos** (gallery, or camera on a phone); tap one to make it the cover or remove it. The inventory list marks listed parts ("In the shop · 7% off") and has an *In the shop* filter.
+- **Customers** get a **Shop** tab (also *Shop parts & accessories* on Home): search, categories, *On sale*, sort (newest, price, biggest discount) and **Near me** for the nearest shops first with "2.8 km away". Stock is shown as *In stock*, *Only 3 left* or *Out of stock* (never the cost, supplier or exact count). A product page has the photos, price and discount, description and the shop, with **WhatsApp** (a message naming the product and price), **Call** and **Directions**. A garage's page lists its products.
+- Photos are saved in `backend/uploads/products` (ignored by git; set `UPLOAD_DIR` to move it) and served at `/uploads/...`. Only JPEG, PNG and WebP up to 5 MB are accepted, checked by their content; the app shrinks photos to 1600 px before uploading.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| GET | `/api/products?search=&category=&garage_id=&on_sale=1&lat=&lng=&max_km=&sort=nearest\|newest\|price_low\|price_high\|discount` | signed-in users |
+| GET | `/api/products/:id?lat=&lng=` | signed-in users |
+| POST/PUT | `/api/inventory`, `/api/inventory/:id` now also take `is_listed`, `sale_price`, `category`, `description` | garage owner |
+| GET | `/api/inventory?filter=listed` | garage owner |
+| POST | `/api/inventory/:id/photos` (body: the image, `Content-Type: image/jpeg\|png\|webp`) | garage owner |
+| PUT | `/api/inventory/:id/photos/:photoId/cover` | garage owner |
+| DELETE | `/api/inventory/:id/photos/:photoId` | garage owner |
+
 ## 1. Start MySQL (XAMPP)
 
 1. Install XAMPP from https://www.apachefriends.org/download.html
@@ -255,7 +270,8 @@ Creates a vehicle-owner account, two garage-owner accounts, a **mechanic** on
 the verified garage's staff and an **admin** account. It also adds a **verified** garage with 4 priced services,
 a second verified **branch** of it in Uttara (car wash), a garage that is **waiting for verification**
 (all three pinned on the map), one vehicle, and 5 spare parts in
-the verified garage's inventory (one low, one out of stock), so you can sign
+the verified garage's inventory (one low, one out of stock). Four parts and a car shampoo
+at the Uttara branch are **listed in the shop** (three on sale; add photos in the app), so you can sign
 in and book, or review the garage as the admin, right away.
 The logins (email or phone + password) are listed at the top of
 `backend/scripts/seed-demo.js`. Running it again resets those passwords.

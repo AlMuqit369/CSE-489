@@ -19,7 +19,7 @@ import '../vehicles/vehicle_details_screen.dart';
 import '../vehicles/vehicles_screen.dart';
 
 /// Tabs the home screen can jump to.
-enum HomeShortcut { garages, bookings, vehicles, myGarage, inventory, adminGarages }
+enum HomeShortcut { garages, shop, bookings, vehicles, myGarage, inventory, adminGarages }
 
 /// Dashboard tab: greeting, account card and role-specific shortcuts.
 class HomeScreen extends StatelessWidget {
@@ -126,6 +126,13 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            _ActionTile(
+              key: const Key('home-shop'),
+              icon: Icons.shopping_bag_outlined,
+              label: 'Shop parts & accessories',
+              onTap: () => onShortcut?.call(HomeShortcut.shop),
             ),
             const SizedBox(height: 20),
           ],

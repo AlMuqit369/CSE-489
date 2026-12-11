@@ -7,7 +7,6 @@ import '../../models/garage.dart';
 import '../../models/geo.dart';
 import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
-import '../../services/location_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/shop_map.dart';
@@ -90,46 +89,20 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
   Future<void> _nearMe() async {
     setState(() => _locating = true);
     try {
-      final here = await context.read<LocationService>().current();
-      if (!mounted) return;
+      final found = await askMyLocation(context, initial: _here, onGpsFailed: () => setState(() => _locating = false));
+      if (found == null || !mounted) return;
       setState(() {
-        _here = here;
-        _hereFromGps = true;
+        _here = found.$1;
+        _hereFromGps = found.$2;
       });
       _load();
-    } on LocationException catch (e) {
-      if (!mounted) return;
-      setState(() => _locating = false);
-      // GPS off or not allowed: offer to pick the location by hand.
-      final pick = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Location not available'),
-          content: Text(e.message),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(
-              key: const Key('near-pick-on-map'),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Pick on map'),
-            ),
-          ],
-        ),
-      );
-      if (pick == true && mounted) await _pickLocation();
     } finally {
       if (mounted) setState(() => _locating = false);
     }
   }
 
   Future<void> _pickLocation() async {
-    final picked = await Navigator.of(context).push<GeoPoint>(MaterialPageRoute(
-      builder: (_) => LocationPickerScreen(
-        initial: _here,
-        title: 'Your location',
-        hint: 'Move the map so the pin is where you are (or where the car is).',
-      ),
-    ));
+    final picked = await pickMyLocation(context, initial: _here);
     if (picked == null || !mounted) return;
     setState(() {
       _here = picked;

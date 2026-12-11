@@ -3,7 +3,9 @@ const express = require('express');
 const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { validateGarage, validateGarageServices, validateMechanic } = require('../validation');
-const { toGarage, servicesFor, ownerGarage, DISTANCE_SQL } = require('../garageData');
+const {
+  toGarage, servicesFor, ownerGarage, point, DISTANCE_SQL,
+} = require('../garageData');
 const { logAction } = require('../audit');
 const { listReviews, reviewSummary } = require('../reviewData');
 
@@ -302,14 +304,6 @@ router.put('/mine/mechanics/:userId', requireRole('garage_owner'), async (req, r
   const [mechanic] = await listMechanics(db, garage.id, userId);
   return res.json({ mechanic });
 });
-
-function point(query) {
-  const lat = Number(query.lat);
-  const lng = Number(query.lng);
-  if (query.lat === undefined || query.lng === undefined || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-  return { lat, lng };
-}
 
 // GET /api/garages?search=brake&service_id=3&lat=23.75&lng=90.39&max_km=10&sort=distance|rating
 // With lat/lng each garage gets distance_km, and the default order is nearest first.

@@ -84,4 +84,13 @@ const DISTANCE_SQL = `(6371 * 2 * ASIN(SQRT(
   POWER(SIN(RADIANS(g.latitude - ?) / 2), 2) +
   COS(RADIANS(?)) * COS(RADIANS(g.latitude)) * POWER(SIN(RADIANS(g.longitude - ?) / 2), 2))))`;
 
-module.exports = { parseJson, toGarage, servicesFor, ownerGarage, DISTANCE_SQL };
+/** { lat, lng } from ?lat=&lng= in a query string, or null. */
+function point(query) {
+  const lat = Number(query.lat);
+  const lng = Number(query.lng);
+  if (query.lat === undefined || query.lng === undefined || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
+module.exports = { parseJson, toGarage, servicesFor, ownerGarage, point, DISTANCE_SQL };

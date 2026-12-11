@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'product.dart';
+
 double _num(Object? v) => (v as num?)?.toDouble() ?? 0;
 double? _optNum(Object? v) => (v as num?)?.toDouble();
 DateTime? _time(Object? v) => v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
@@ -44,6 +46,11 @@ class Part {
     this.status = StockStatus.ok,
     this.stockValue,
     this.lastMovementAt,
+    this.listed = false,
+    this.salePrice,
+    this.category,
+    this.description,
+    this.photos = const [],
   });
 
   final int id;
@@ -60,6 +67,19 @@ class Part {
   final StockStatus status;
   final double? stockValue;
   final DateTime? lastMovementAt;
+
+  /// Shown to customers in the shop (when the garage is verified).
+  final bool listed;
+
+  /// A discounted price below [sellingPrice].
+  final double? salePrice;
+  final ProductCategory? category;
+  final String? description;
+
+  /// Shop photos, cover first.
+  final List<ProductPhoto> photos;
+
+  int? get discount => discountPercent(sellingPrice, salePrice);
 
   /// "4.5 litre"
   String qty(double q) => '${formatQty(q)} $unit';
@@ -81,6 +101,11 @@ class Part {
     status: StockStatus.fromApi(json['stock_status'] as String?),
     stockValue: _optNum(json['stock_value']),
     lastMovementAt: _time(json['last_movement_at']),
+    listed: json['is_listed'] as bool? ?? false,
+    salePrice: _optNum(json['sale_price']),
+    category: ProductCategory.fromApi(json['category'] as String?),
+    description: json['description'] as String?,
+    photos: ProductPhoto.listFrom(json['photos']),
   );
 }
 
@@ -97,7 +122,28 @@ class PartInput {
     this.supplierPhone = '',
     this.openingQuantity = 0,
     this.active,
+    this.listed = false,
+    this.salePrice,
+    this.category,
+    this.description = '',
   });
+
+  /// The part as it is, to change only [active] (archive or restore).
+  factory PartInput.from(Part p, {bool? active}) => PartInput(
+    name: p.name,
+    sku: p.sku ?? '',
+    unit: p.unit,
+    minimum: p.minimum,
+    unitCost: p.unitCost,
+    sellingPrice: p.sellingPrice,
+    supplierName: p.supplierName ?? '',
+    supplierPhone: p.supplierPhone ?? '',
+    active: active,
+    listed: p.listed,
+    salePrice: p.salePrice,
+    category: p.category,
+    description: p.description ?? '',
+  );
 
   final String name;
   final String sku;
@@ -114,6 +160,12 @@ class PartInput {
   /// Set to archive (false) or restore (true) the part.
   final bool? active;
 
+  /// The shop listing.
+  final bool listed;
+  final double? salePrice;
+  final ProductCategory? category;
+  final String description;
+
   Map<String, dynamic> toJson() => {
     'name': name.trim(),
     'sku': sku.trim(),
@@ -125,6 +177,10 @@ class PartInput {
     'supplier_phone': supplierPhone.trim(),
     'opening_quantity': openingQuantity,
     'is_active': ?active,
+    'is_listed': listed,
+    'sale_price': salePrice,
+    'category': category?.apiValue,
+    'description': description.trim(),
   };
 }
 
@@ -151,6 +207,7 @@ class InventorySummary {
 enum PartFilter {
   all('all', 'All'),
   low('low', 'Needs restock'),
+  listed('listed', 'In the shop'),
   archived('archived', 'Archived');
 
   const PartFilter(this.apiValue, this.label);

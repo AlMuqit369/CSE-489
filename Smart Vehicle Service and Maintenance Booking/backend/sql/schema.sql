@@ -436,11 +436,18 @@ CREATE TABLE IF NOT EXISTS inventory_parts (
   supplier_name    VARCHAR(150)  NULL,
   supplier_phone   VARCHAR(30)   NULL,
   is_active        BOOLEAN       NOT NULL DEFAULT TRUE, -- false once archived
+  -- Shop listing: a listed part is shown to customers (with its photos) when
+  -- the garage is verified. sale_price is a discounted price below selling_price.
+  is_listed        BOOLEAN       NOT NULL DEFAULT FALSE,
+  sale_price       DECIMAL(10,2) NULL,
+  category         VARCHAR(30)   NULL,
+  description      TEXT          NULL,
   created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_parts_sku (garage_id, sku),
   KEY idx_parts_garage (garage_id, is_active, name),
+  KEY idx_parts_listed (is_listed, is_active, category),
   CONSTRAINT chk_parts_quantity CHECK (quantity_on_hand >= 0),
   CONSTRAINT fk_parts_garage FOREIGN KEY (garage_id) REFERENCES garages (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -466,6 +473,19 @@ CREATE TABLE IF NOT EXISTS inventory_transactions (
   CONSTRAINT fk_stock_part FOREIGN KEY (part_id) REFERENCES inventory_parts (id) ON DELETE CASCADE,
   CONSTRAINT fk_stock_booking FOREIGN KEY (booking_id) REFERENCES bookings (id) ON DELETE SET NULL,
   CONSTRAINT fk_stock_user FOREIGN KEY (recorded_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Photos of a part listed in the shop. The image file is in backend/uploads/products
+-- (served at /uploads/products/<file_name>); the lowest sort_order is the cover.
+CREATE TABLE IF NOT EXISTS product_photos (
+  id          INT          NOT NULL AUTO_INCREMENT,
+  part_id     INT          NOT NULL,
+  file_name   VARCHAR(80)  NOT NULL,
+  sort_order  INT          NOT NULL DEFAULT 0,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_photos_part (part_id, sort_order, id),
+  CONSTRAINT fk_photos_part FOREIGN KEY (part_id) REFERENCES inventory_parts (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Feature: Admin panel ------------------------------------------------------

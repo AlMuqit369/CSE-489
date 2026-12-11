@@ -68,6 +68,8 @@ Future<AuthController> pumpApp(WidgetTester tester, {FakeAuthApi? api, TokenStor
     bookingApi: FakeBookingApi(),
     adminApi: FakeAdminApi(),
     inventoryApi: FakeInventoryApi(),
+    productApi: FakeProductApi(),
+    photoPicker: FakePhotoPicker(),
     location: FakeLocationService(),
     links: FakeLinks(),
     mapSettings: const MapSettings(showTiles: false),

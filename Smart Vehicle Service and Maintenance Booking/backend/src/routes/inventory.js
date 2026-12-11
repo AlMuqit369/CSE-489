@@ -3,6 +3,9 @@ const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { validateMovement, validatePart } = require('../validation');
 const {
+  MAX_PHOTOS, imageType, removePhotoFile, savePhotoFile,
+} = require('../productData');
+const {
   inventoryScope,
   inventorySummary,
   listParts,
@@ -41,12 +44,12 @@ router.get('/summary', async (req, res) => {
   return res.json({ summary: await inventorySummary(getPool(), scope.garageId) });
 });
 
-// GET /api/inventory?search=pads&filter=all|low|archived   { parts, summary, can_manage }
+// GET /api/inventory?search=pads&filter=all|low|listed|archived   { parts, summary, can_manage }
 router.get('/', async (req, res) => {
   const scope = await withScope(req, res);
   if (!scope) return undefined;
   const db = getPool();
-  const filter = ['low', 'archived'].includes(req.query.filter) ? req.query.filter : 'all';
+  const filter = ['low', 'listed', 'archived'].includes(req.query.filter) ? req.query.filter : 'all';
   const [parts, summary] = await Promise.all([
     listParts(db, scope.garageId, { search: req.query.search, filter }),
     inventorySummary(db, scope.garageId),
@@ -55,7 +58,8 @@ router.get('/', async (req, res) => {
 });
 
 // POST /api/inventory
-// body: { name, sku, unit, minimum_quantity, unit_cost, selling_price, supplier_name, supplier_phone, opening_quantity }
+// body: { name, sku, unit, minimum_quantity, unit_cost, selling_price, supplier_name, supplier_phone, opening_quantity,
+//         is_listed, sale_price, category, description }   (the last four are the shop listing)
 router.post('/', async (req, res) => {
   const scope = await withScope(req, res, { manage: true });
   if (!scope) return undefined;
@@ -67,10 +71,11 @@ router.post('/', async (req, res) => {
     await conn.beginTransaction();
     const [result] = await conn.query(
       `INSERT INTO inventory_parts
-         (garage_id, sku, name, unit, minimum_quantity, unit_cost, selling_price, supplier_name, supplier_phone)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (garage_id, sku, name, unit, minimum_quantity, unit_cost, selling_price, supplier_name, supplier_phone,
+          is_listed, sale_price, category, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [scope.garageId, value.sku, value.name, value.unit, value.minimumQuantity, value.unitCost, value.sellingPrice,
-        value.supplierName, value.supplierPhone],
+        value.supplierName, value.supplierPhone, value.isListed, value.salePrice, value.category, value.description],
     );
     if (value.openingQuantity > 0) {
       await moveStock(conn, {
@@ -106,6 +111,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // PUT /api/inventory/:id   same body as POST (no opening_quantity), plus is_active to archive/restore.
+// is_listed may be left out to keep the part in (or out of) the shop.
 // The quantity changes only through movements.
 router.put('/:id', async (req, res) => {
   const scope = await withScope(req, res, { manage: true });
@@ -113,16 +119,18 @@ router.put('/:id', async (req, res) => {
   const db = getPool();
   const part = await loadPart(db, scope.garageId, req.params.id);
   if (!part) return res.status(404).json({ message: 'Part not found.' });
-  const { errors, value } = validatePart(req.body || {});
+  const { errors, value } = validatePart(req.body || {}, { wasListed: part.is_listed });
   if (Object.keys(errors).length) return fieldErrors(res, errors);
   try {
     await db.query(
       `UPDATE inventory_parts
           SET sku = ?, name = ?, unit = ?, minimum_quantity = ?, unit_cost = ?, selling_price = ?,
-              supplier_name = ?, supplier_phone = ?, is_active = ?
+              supplier_name = ?, supplier_phone = ?, is_active = ?,
+              is_listed = ?, sale_price = ?, category = ?, description = ?
         WHERE id = ?`,
       [value.sku, value.name, value.unit, value.minimumQuantity, value.unitCost, value.sellingPrice,
-        value.supplierName, value.supplierPhone, value.isActive ?? part.is_active, part.id],
+        value.supplierName, value.supplierPhone, value.isActive ?? part.is_active,
+        value.isListed, value.salePrice, value.category, value.description, part.id],
     );
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json(DUPLICATE_SKU);
@@ -180,6 +188,68 @@ router.post('/:id/movements', async (req, res) => {
   } finally {
     conn.release();
   }
+});
+
+// POST /api/inventory/:id/photos   body: the image itself (Content-Type image/jpeg, image/png or image/webp, up to 5 MB)
+// Adds a shop photo (up to 6 a part); the first one is the cover.   { part }
+router.post(
+  '/:id/photos',
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '5mb' }),
+  async (req, res) => {
+    const scope = await withScope(req, res, { manage: true });
+    if (!scope) return undefined;
+    const db = getPool();
+    const part = await loadPart(db, scope.garageId, req.params.id);
+    if (!part) return res.status(404).json({ message: 'Part not found.' });
+    const extension = imageType(req.body);
+    if (!extension) return res.status(400).json({ message: 'Send a JPEG, PNG or WebP photo.' });
+    if (part.photos.length >= MAX_PHOTOS) {
+      return res.status(409).json({ message: `A product can have up to ${MAX_PHOTOS} photos. Remove one first.` });
+    }
+    const fileName = await savePhotoFile(req.body, extension);
+    await db.query(
+      `INSERT INTO product_photos (part_id, file_name, sort_order)
+       SELECT ?, ?, COALESCE(MAX(sort_order), -1) + 1 FROM product_photos WHERE part_id = ?`,
+      [part.id, fileName, part.id],
+    );
+    return res.status(201).json({ part: await loadPart(db, scope.garageId, part.id) });
+  },
+);
+
+async function findPhoto(db, garageId, partId, photoId) {
+  const [rows] = await db.query(
+    `SELECT ph.* FROM product_photos ph JOIN inventory_parts p ON p.id = ph.part_id
+      WHERE ph.id = ? AND ph.part_id = ? AND p.garage_id = ? LIMIT 1`,
+    [photoId, partId, garageId],
+  );
+  return rows[0] || null;
+}
+
+// PUT /api/inventory/:id/photos/:photoId/cover   makes it the first photo.   { part }
+router.put('/:id/photos/:photoId/cover', async (req, res) => {
+  const scope = await withScope(req, res, { manage: true });
+  if (!scope) return undefined;
+  const db = getPool();
+  const photo = await findPhoto(db, scope.garageId, req.params.id, req.params.photoId);
+  if (!photo) return res.status(404).json({ message: 'Photo not found.' });
+  await db.query(
+    `UPDATE product_photos SET sort_order = (SELECT m FROM (SELECT MIN(sort_order) - 1 AS m FROM product_photos WHERE part_id = ?) x)
+      WHERE id = ?`,
+    [photo.part_id, photo.id],
+  );
+  return res.json({ part: await loadPart(db, scope.garageId, photo.part_id) });
+});
+
+// DELETE /api/inventory/:id/photos/:photoId   { part }
+router.delete('/:id/photos/:photoId', async (req, res) => {
+  const scope = await withScope(req, res, { manage: true });
+  if (!scope) return undefined;
+  const db = getPool();
+  const photo = await findPhoto(db, scope.garageId, req.params.id, req.params.photoId);
+  if (!photo) return res.status(404).json({ message: 'Photo not found.' });
+  await db.query('DELETE FROM product_photos WHERE id = ?', [photo.id]);
+  await removePhotoFile(photo.file_name);
+  return res.json({ part: await loadPart(db, scope.garageId, photo.part_id) });
 });
 
 module.exports = router;

@@ -5,6 +5,7 @@ import '../../models/inventory.dart';
 import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/product_widgets.dart';
 
 /// Digits with up to 2 decimals.
 final qtyFormatters = [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))];
@@ -35,11 +36,19 @@ class PartTile extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: p.status.color.withValues(alpha: 0.12),
-            child: Icon(Icons.inventory_2_outlined, color: p.status.color),
-          ),
+          if (p.photos.isNotEmpty)
+            ClipOval(
+              child: SizedBox.square(
+                dimension: 44,
+                child: ProductImage(photo: p.photos.first, category: p.category, iconSize: 20),
+              ),
+            )
+          else
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: p.status.color.withValues(alpha: 0.12),
+              child: Icon(Icons.inventory_2_outlined, color: p.status.color),
+            ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -54,9 +63,26 @@ class PartTile extends StatelessWidget {
                   ].join(' · '),
                   style: const TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
-                if (p.needsRestock || !p.active) ...[
+                if (p.needsRestock || !p.active || p.listed) ...[
                   const SizedBox(height: 4),
-                  p.active ? StockPill(p.status) : const StatusPill(label: 'Archived', color: AppColors.muted),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      if (!p.active)
+                        const StatusPill(label: 'Archived', color: AppColors.muted)
+                      else ...[
+                        if (p.needsRestock) StockPill(p.status),
+                        if (p.listed)
+                          StatusPill(
+                            key: Key('part-in-shop-${p.id}'),
+                            label: p.discount == null ? 'In the shop' : 'In the shop · ${p.discount}% off',
+                            color: AppColors.primary,
+                            icon: Icons.storefront_outlined,
+                          ),
+                      ],
+                    ],
+                  ),
                 ],
               ],
             ),

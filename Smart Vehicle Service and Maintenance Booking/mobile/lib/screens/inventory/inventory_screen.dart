@@ -60,11 +60,16 @@ class _InventoryScreenState extends State<InventoryScreen> {
           _ when c.search.isNotEmpty => 'No parts match "${c.search}"',
           PartFilter.low => 'Nothing needs restocking',
           PartFilter.archived => 'No archived parts',
+          PartFilter.listed => 'Nothing in the shop yet',
           PartFilter.all => 'No parts yet',
         },
-        message: c.filter == PartFilter.all && c.search.isEmpty
-            ? 'Add the spare parts you keep, with a minimum level to get low-stock alerts.'
-            : null,
+        message: c.search.isNotEmpty
+            ? null
+            : switch (c.filter) {
+                PartFilter.all => 'Add the spare parts you keep, with a minimum level to get low-stock alerts.',
+                PartFilter.listed => 'Open a part, tap Edit and turn on "Show in the shop" to sell it to customers.',
+                _ => null,
+              },
         actionLabel: c.filter == PartFilter.all && c.search.isEmpty ? 'Add part' : null,
         onAction: _add,
       );

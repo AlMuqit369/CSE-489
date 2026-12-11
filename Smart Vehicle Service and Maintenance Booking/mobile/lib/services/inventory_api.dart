@@ -1,4 +1,5 @@
 import '../models/inventory.dart';
+import '../models/product.dart';
 import 'api_client.dart';
 
 /// Spare-parts inventory (/api/inventory). Tests swap in a fake implementation.
@@ -14,6 +15,11 @@ abstract class InventoryApi {
   /// Hides the part from the list; its history is kept.
   Future<void> archive(int id);
   Future<(Part, List<StockMovement>)> move(int id, MovementInput input);
+
+  /// Shop photos; each returns the part with its photos.
+  Future<Part> addPhoto(int partId, PickedPhoto photo);
+  Future<Part> makeCover(int partId, int photoId);
+  Future<Part> removePhoto(int partId, int photoId);
 }
 
 class HttpInventoryApi implements InventoryApi {
@@ -51,4 +57,16 @@ class HttpInventoryApi implements InventoryApi {
   @override
   Future<(Part, List<StockMovement>)> move(int id, MovementInput input) async =>
       _withMovements(await _client.post('/inventory/$id/movements', input.toJson()));
+
+  @override
+  Future<Part> addPhoto(int partId, PickedPhoto photo) async =>
+      _part(await _client.upload('/inventory/$partId/photos', photo.bytes, photo.contentType));
+
+  @override
+  Future<Part> makeCover(int partId, int photoId) async =>
+      _part(await _client.put('/inventory/$partId/photos/$photoId/cover', const {}));
+
+  @override
+  Future<Part> removePhoto(int partId, int photoId) async =>
+      _part(await _client.delete('/inventory/$partId/photos/$photoId'));
 }

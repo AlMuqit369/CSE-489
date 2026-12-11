@@ -584,7 +584,12 @@ function money(value) {
  * A part in the garage's stock list. [creating] also reads opening_quantity,
  * the stock already on the shelf.
  */
-function validatePart(body, { creating = false } = {}) {
+// Shop categories for listed parts (the app shows a label for each).
+const PRODUCT_CATEGORIES = [
+  'spare_parts', 'oils_fluids', 'tyres_wheels', 'batteries', 'electrical', 'accessories', 'car_care', 'other',
+];
+
+function validatePart(body, { creating = false, wasListed = false } = {}) {
   const errors = {};
   const name = text(body.name).replace(/\s+/g, ' ');
   const sku = text(body.sku).replace(/\s+/g, '').toUpperCase();
@@ -595,6 +600,10 @@ function validatePart(body, { creating = false } = {}) {
   const supplierName = text(body.supplier_name).replace(/\s+/g, ' ');
   const supplierPhone = normalisePhone(body.supplier_phone);
   const opening = creating ? stockAmount(body.opening_quantity) : null;
+  const salePrice = money(body.sale_price);
+  const category = text(body.category);
+  const description = text(body.description);
+  const listed = body.is_listed === undefined ? wasListed : body.is_listed;
 
   if (name.length < 2) errors.name = 'Enter the part name, e.g. Front brake pads.';
   else if (name.length > 160) errors.name = 'Keep the name under 160 characters.';
@@ -612,6 +621,17 @@ function validatePart(body, { creating = false } = {}) {
     errors.opening_quantity = 'Enter 0 - 100,000 (up to 2 decimals).';
   }
   if (body.is_active !== undefined && typeof body.is_active !== 'boolean') errors.is_active = 'Must be true or false.';
+  if (body.is_listed !== undefined && typeof body.is_listed !== 'boolean') errors.is_listed = 'Must be true or false.';
+  else if (listed && !errors.selling_price && !(sellingPrice > 0)) {
+    errors.selling_price = 'Set a price to show this part in the shop.';
+  }
+  if (Number.isNaN(salePrice)) errors.sale_price = 'Enter the sale price in BDT.';
+  else if (salePrice !== null && !errors.selling_price) {
+    if (sellingPrice === null) errors.sale_price = 'Set the normal price first.';
+    else if (salePrice <= 0 || salePrice >= sellingPrice) errors.sale_price = 'The sale price must be below the normal price.';
+  }
+  if (category && !PRODUCT_CATEGORIES.includes(category)) errors.category = 'Choose a category.';
+  if (description.length > 2000) errors.description = 'Keep the description under 2,000 characters.';
 
   return {
     errors,
@@ -626,6 +646,10 @@ function validatePart(body, { creating = false } = {}) {
       supplierPhone: supplierPhone || null,
       openingQuantity: opening ?? 0,
       isActive: body.is_active,
+      isListed: Boolean(listed),
+      salePrice,
+      category: category || null,
+      description: description || null,
     },
   };
 }
@@ -691,6 +715,7 @@ function validatePartUsage(body) {
 }
 
 module.exports = {
+  PRODUCT_CATEGORIES,
   validateMovement,
   validatePart,
   validatePartUsage,

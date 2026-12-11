@@ -41,6 +41,10 @@ const ADDED_COLUMNS = [
   ['garages', 'status_note', 'VARCHAR(500) NULL AFTER status'],
   ['garages', 'review_count', 'INT NOT NULL DEFAULT 0 AFTER average_rating'],
   ['invoices', 'warranty_months', 'TINYINT NULL AFTER notes'],
+  ['inventory_parts', 'is_listed', 'BOOLEAN NOT NULL DEFAULT FALSE AFTER is_active'],
+  ['inventory_parts', 'sale_price', 'DECIMAL(10,2) NULL AFTER is_listed'],
+  ['inventory_parts', 'category', 'VARCHAR(30) NULL AFTER sale_price'],
+  ['inventory_parts', 'description', 'TEXT NULL AFTER category'],
 ];
 
 async function addMissingColumns(conn, database) {

@@ -23,6 +23,8 @@ Future<void> pumpSignedIn(
   FakeInventoryApi? inventory,
   FakeLocationService? location,
   FakeLinks? links,
+  FakeProductApi? products,
+  FakePhotoPicker? photos,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
@@ -48,6 +50,8 @@ Future<void> pumpSignedIn(
     bookingApi: bookings ?? FakeBookingApi(),
     adminApi: admin ?? FakeAdminApi(),
     inventoryApi: inventory ?? FakeInventoryApi(),
+    productApi: products ?? FakeProductApi(),
+    photoPicker: photos ?? FakePhotoPicker(),
     location: location ?? FakeLocationService(),
     links: links ?? FakeLinks(),
     mapSettings: const MapSettings(showTiles: false),

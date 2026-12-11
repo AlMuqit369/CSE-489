@@ -3,6 +3,7 @@
 // movements at once cannot both spend the same last item.
 
 const { ownerGarage } = require('./garageData');
+const { discountPercent, photosFor } = require('./productData');
 const round2 = (n) => Math.round(n * 100) / 100;
 const num = (v) => (v === null || v === undefined ? null : Number(v));
 
@@ -13,10 +14,12 @@ function stockStatus(onHand, minimum) {
   return 'ok';
 }
 
-function toPart(row) {
+function toPart(row, photos = []) {
   const onHand = Number(row.quantity_on_hand);
   const minimum = Number(row.minimum_quantity);
   const unitCost = num(row.unit_cost);
+  const sellingPrice = num(row.selling_price);
+  const salePrice = num(row.sale_price);
   return {
     id: row.id,
     garage_id: row.garage_id,
@@ -26,7 +29,13 @@ function toPart(row) {
     quantity_on_hand: onHand,
     minimum_quantity: minimum,
     unit_cost: unitCost,
-    selling_price: num(row.selling_price),
+    selling_price: sellingPrice,
+    sale_price: salePrice,
+    discount_percent: discountPercent(sellingPrice, salePrice),
+    is_listed: Boolean(row.is_listed),
+    category: row.category ?? null,
+    description: row.description ?? null,
+    photos,
     supplier_name: row.supplier_name,
     supplier_phone: row.supplier_phone,
     is_active: Boolean(row.is_active),
@@ -63,7 +72,7 @@ async function inventoryScope(conn, auth) {
 }
 
 /**
- * Parts of a garage, A-Z. filter: 'low' (low or out of stock), 'archived', or
+ * Parts of a garage, A-Z. filter: 'low' (low or out of stock), 'listed' (in the shop), 'archived', or
  * anything else for every active part. search matches the name, code or supplier.
  */
 async function listParts(conn, garageId, { search = '', filter = 'all' } = {}) {
@@ -71,6 +80,7 @@ async function listParts(conn, garageId, { search = '', filter = 'all' } = {}) {
   const params = [garageId];
   if (filter === 'archived') where.push('p.is_active = 0');
   else where.push('p.is_active = 1');
+  if (filter === 'listed') where.push('p.is_listed = 1');
   if (filter === 'low') where.push('(p.quantity_on_hand <= 0 OR (p.minimum_quantity > 0 AND p.quantity_on_hand <= p.minimum_quantity))');
   const q = String(search || '').trim();
   if (q) {
@@ -79,12 +89,15 @@ async function listParts(conn, garageId, { search = '', filter = 'all' } = {}) {
     params.push(like, like, like);
   }
   const [rows] = await conn.query(`${SELECT_PART} WHERE ${where.join(' AND ')} ORDER BY p.name, p.id`, params);
-  return rows.map(toPart);
+  const photos = await photosFor(conn, rows.map((r) => r.id));
+  return rows.map((r) => toPart(r, photos.get(r.id)));
 }
 
 async function loadPart(conn, garageId, partId) {
   const [rows] = await conn.query(`${SELECT_PART} WHERE p.id = ? AND p.garage_id = ? LIMIT 1`, [partId, garageId]);
-  return rows.length ? toPart(rows[0]) : null;
+  if (!rows.length) return null;
+  const photos = await photosFor(conn, [rows[0].id]);
+  return toPart(rows[0], photos.get(rows[0].id));
 }
 
 /** Counts for the dashboard and the low-stock alert (active parts only). */

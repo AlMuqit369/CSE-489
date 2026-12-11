@@ -68,6 +68,18 @@ class ApiClient {
     );
   }
 
+  /// Sends raw bytes (e.g. a photo) with the given content type.
+  Future<Map<String, dynamic>> upload(String path, List<int> bytes, String contentType, {String? token}) {
+    return _send(
+      () => _http.post(
+        _uri(path),
+        headers: {..._headers(token), 'Content-Type': contentType},
+        body: bytes,
+      ),
+      token,
+    );
+  }
+
   Future<Map<String, dynamic>> delete(String path, {String? token}) {
     return _send(() => _http.delete(_uri(path), headers: _headers(token)), token);
   }

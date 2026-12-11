@@ -1,4 +1,5 @@
 require('dotenv').config({ quiet: true });
+const path = require('path');
 
 const config = {
   port: Number(process.env.PORT) || 3000,
@@ -11,6 +12,8 @@ const config = {
   },
   jwtSecret: process.env.JWT_SECRET || '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  // Uploaded product photos; served at /uploads.
+  uploadDir: process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads'),
 };
 
 if (!config.jwtSecret || config.jwtSecret.startsWith('replace-with')) {

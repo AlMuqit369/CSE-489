@@ -15,7 +15,8 @@
  * and one vehicle for the customer, so booking can be tried straight away,
  * a pending garage "Metro Motor Works" for the admin to verify, a mechanic
  * on Greenline's staff for jobs to be assigned to, and some spare parts in
- * Greenline's inventory (one low on stock, one out of stock).
+ * Greenline's inventory (one low on stock, one out of stock). Four of the parts,
+ * and a car shampoo at the Uttara branch, are listed in the shop (two on sale).
  */
 const bcrypt = require('bcryptjs');
 const { initDatabase } = require('../src/db');
@@ -46,6 +47,28 @@ const PARTS = [
   ['AF-STD', 'Air filter', 'piece', 8, 3, 450, 700, null],
   ['WB-22', 'Wiper blade 22"', 'piece', 0, 2, 600, 900, null],
 ];
+
+// Shop listings by code: [category, sale price or null, description]
+const LISTINGS = {
+  'BP-FRONT': ['spare_parts', 3900, 'Ceramic front brake pads for Toyota Corolla, Axio and Premio. We can fit them too.'],
+  'OF-TOY': ['spare_parts', null, 'Oil filter for most Toyota petrol engines.'],
+  'EO-5W30': ['oils_fluids', 1100, 'Fully synthetic 5W-30 engine oil, sold by the litre.'],
+  'WB-22': ['accessories', null, '22-inch frameless wiper blade.'],
+};
+
+/**
+ * Lists the given parts (by code) in the shop. Only parts never given a
+ * category are changed, so listings edited in the app are kept.
+ */
+async function listInShop(db, garageId, listings) {
+  for (const [sku, [category, salePrice, description]] of Object.entries(listings)) {
+    await db.query(
+      `UPDATE inventory_parts SET is_listed = TRUE, category = ?, sale_price = ?, description = ?
+        WHERE garage_id = ? AND sku = ? AND category IS NULL`,
+      [category, salePrice, description, garageId, sku],
+    );
+  }
+}
 
 async function main() {
   const db = await initDatabase();
@@ -109,6 +132,20 @@ async function main() {
       [branch.id, price, minutes, name],
     );
   }
+  const [shampoo] = await db.query(
+    `INSERT IGNORE INTO inventory_parts
+       (garage_id, sku, name, unit, quantity_on_hand, minimum_quantity, unit_cost, selling_price)
+     VALUES (?, 'CS-500', 'Car shampoo 500 ml', 'bottle', 15, 4, 280, 450)`,
+    [branch.id],
+  );
+  if (shampoo.affectedRows) {
+    await db.query(
+      `INSERT INTO inventory_transactions (part_id, recorded_by_user_id, transaction_type, quantity, quantity_after, unit_cost, note)
+       VALUES (?, ?, 'stock_in', 15, 15, 280, 'Opening stock')`,
+      [shampoo.insertId, ids.owner],
+    );
+  }
+  await listInShop(db, branch.id, { 'CS-500': ['car_care', 399, 'pH-neutral car shampoo with wax. Safe on all paint.'] });
 
   for (const [name, price, minutes] of SERVICES) {
     await db.query(
@@ -144,6 +181,7 @@ async function main() {
       );
     }
   }
+  await listInShop(db, garage.id, LISTINGS);
 
   // A second garage that is still waiting for an admin. Running the seed again
   // does not reset its status, so a verification done in the app is kept.

@@ -6,7 +6,8 @@ Project smart_vehicle_service {
   IMPLEMENTED (matches backend/sql/schema.sql): users, vehicles, garages, services, garage_services,
   bookings, booking_status_history, audit_logs, inspections, inspection_findings, quotations,
   quotation_items, garage_mechanics, mechanic_assignments, repair_updates, invoices, invoice_items,
-  payments, reviews, service_history, maintenance_reminders, inventory_parts, inventory_transactions.
+  payments, reviews, service_history, maintenance_reminders, inventory_parts, inventory_transactions,
+  product_photos.
   '''
 }
 
@@ -618,12 +619,31 @@ Table inventory_parts {
   supplier_name varchar(150) [note: 'updated by stock-in']
   supplier_phone varchar(30)
   is_active boolean [not null, default: true, note: 'false once archived']
+  is_listed boolean [not null, default: false, note: 'shown in the shop (needs selling_price; garage must be verified); no admin approval']
+  sale_price decimal(10,2) [note: 'discounted price, below selling_price']
+  category varchar(30) [note: 'spare_parts, oils_fluids, tyres_wheels, batteries, electrical, accessories, car_care, other']
+  description text
   created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
   updated_at datetime [not null, default: `CURRENT_TIMESTAMP`]
 
   Indexes {
     (garage_id, sku) [unique, name: 'uq_parts_sku']
     (garage_id, is_active, name) [name: 'idx_parts_garage']
+    (is_listed, is_active, category) [name: 'idx_parts_listed']
+  }
+}
+
+Table product_photos {
+  id int [pk, increment]
+  part_id int [not null]
+  file_name varchar(80) [not null, note: 'random name in backend/uploads/products, served at /uploads/products/<file_name>']
+  sort_order int [not null, default: 0, note: 'lowest is the cover photo']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Note: 'Up to 6 photos a part; JPEG, PNG or WebP up to 5 MB, checked by their first bytes.'
+
+  Indexes {
+    (part_id, sort_order, id) [name: 'idx_photos_part']
   }
 }
 
@@ -648,5 +668,6 @@ Table inventory_transactions {
 
 Ref fk_parts_garage: inventory_parts.garage_id > garages.id [delete: cascade]
 Ref fk_stock_part: inventory_transactions.part_id > inventory_parts.id [delete: cascade]
+Ref fk_photos_part: product_photos.part_id > inventory_parts.id [delete: cascade]
 Ref fk_stock_booking: inventory_transactions.booking_id > bookings.id [delete: set null]
 Ref fk_stock_user: inventory_transactions.recorded_by_user_id > users.id [delete: set null]

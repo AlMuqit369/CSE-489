@@ -13,6 +13,8 @@ import 'services/booking_api.dart';
 import 'services/inventory_api.dart';
 import 'services/links.dart';
 import 'services/location_service.dart';
+import 'services/photo_picker.dart';
+import 'services/product_api.dart';
 import 'state/admin_changes.dart';
 import 'state/auth_controller.dart';
 import 'state/bookings_controller.dart';
@@ -51,6 +53,7 @@ void main() {
     bookingApi: HttpBookingApi(client),
     adminApi: HttpAdminApi(client),
     inventoryApi: HttpInventoryApi(client),
+    productApi: HttpProductApi(client),
   ));
 }
 
@@ -63,14 +66,18 @@ class SmartVehicleApp extends StatelessWidget {
     required this.bookingApi,
     required this.adminApi,
     required this.inventoryApi,
+    required this.productApi,
     LocationService? location,
     Links? links,
+    PhotoPicker? photoPicker,
     this.mapSettings = const MapSettings(),
   }) : location = location ?? _defaultLocation,
-       links = links ?? _defaultLinks;
+       links = links ?? _defaultLinks,
+       photoPicker = photoPicker ?? _defaultPhotoPicker;
 
   static final _defaultLocation = DeviceLocationService();
   static final _defaultLinks = DeviceLinks();
+  static final _defaultPhotoPicker = DevicePhotoPicker();
 
   final AuthController auth;
   final VehicleApi vehicleApi;
@@ -78,6 +85,8 @@ class SmartVehicleApp extends StatelessWidget {
   final BookingApi bookingApi;
   final AdminApi adminApi;
   final InventoryApi inventoryApi;
+  final ProductApi productApi;
+  final PhotoPicker photoPicker;
   final LocationService location;
   final Links links;
   final MapSettings mapSettings;
@@ -90,6 +99,8 @@ class SmartVehicleApp extends StatelessWidget {
         Provider<LocationService>.value(value: location),
         Provider<Links>.value(value: links),
         Provider<MapSettings>.value(value: mapSettings),
+        Provider<PhotoPicker>.value(value: photoPicker),
+        Provider<ProductApi>.value(value: productApi),
         Provider<VehicleApi>.value(value: vehicleApi),
         Provider<GarageApi>.value(value: garageApi),
         // Above MaterialApp so pushed pages (e.g. the vehicle form) can use it.

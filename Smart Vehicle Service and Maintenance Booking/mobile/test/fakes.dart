@@ -7,6 +7,7 @@ import 'package:smart_vehicle_service/models/inventory.dart';
 import 'package:smart_vehicle_service/models/invoice.dart';
 import 'package:smart_vehicle_service/models/maintenance.dart';
 import 'package:smart_vehicle_service/models/mechanic.dart';
+import 'package:smart_vehicle_service/models/product.dart';
 import 'package:smart_vehicle_service/models/quotation.dart';
 import 'package:smart_vehicle_service/models/review.dart';
 import 'package:smart_vehicle_service/services/admin_api.dart';
@@ -17,6 +18,8 @@ import 'package:smart_vehicle_service/services/garage_api.dart';
 import 'package:smart_vehicle_service/services/inventory_api.dart';
 import 'package:smart_vehicle_service/services/links.dart';
 import 'package:smart_vehicle_service/services/location_service.dart';
+import 'package:smart_vehicle_service/services/photo_picker.dart';
+import 'package:smart_vehicle_service/services/product_api.dart';
 import 'package:smart_vehicle_service/services/vehicle_api.dart';
 
 /// In-memory stand-in for /api/vehicles, with service history and reminders.
@@ -1635,6 +1638,11 @@ class FakeInventoryApi implements InventoryApi {
     String? supplierName,
     String? supplierPhone,
     bool active = true,
+    bool listed = false,
+    double? salePrice,
+    ProductCategory? category,
+    String? description,
+    List<ProductPhoto> photos = const [],
   }) => Part(
     id: id,
     name: name,
@@ -1653,9 +1661,16 @@ class FakeInventoryApi implements InventoryApi {
         ? StockStatus.low
         : StockStatus.ok,
     stockValue: unitCost == null ? null : unitCost * onHand,
+    listed: listed,
+    salePrice: salePrice,
+    category: category,
+    description: description,
+    photos: photos,
   );
 
   final List<Part> stored;
+  int _nextPhotoId = 1;
+  final List<PickedPhoto> uploaded = [];
   final Map<int, List<StockMovement>> movements = {};
   final bool canManage;
   int _nextId = 100;
@@ -1667,7 +1682,9 @@ class FakeInventoryApi implements InventoryApi {
     orElse: () => throw const ApiException('Part not found.', statusCode: 404),
   );
 
-  Part _copy(Part p, {double? onHand, bool? active, PartInput? input, double? unitCost, String? supplier}) => makePart(
+  Part _copy(Part p,
+          {double? onHand, bool? active, PartInput? input, double? unitCost, String? supplier, List<ProductPhoto>? photos}) =>
+      makePart(
     p.id,
     input?.name.trim() ?? p.name,
     unit: input?.unit.trim() ?? p.unit,
@@ -1679,9 +1696,23 @@ class FakeInventoryApi implements InventoryApi {
     supplierName: supplier ?? (input == null ? p.supplierName : (input.supplierName.trim().isEmpty ? null : input.supplierName.trim())),
     supplierPhone: input == null ? p.supplierPhone : (input.supplierPhone.trim().isEmpty ? null : input.supplierPhone.trim()),
     active: active ?? input?.active ?? p.active,
+    listed: input?.listed ?? p.listed,
+    salePrice: input == null ? p.salePrice : input.salePrice,
+    category: input == null ? p.category : input.category,
+    description: input == null ? p.description : (input.description.trim().isEmpty ? null : input.description.trim()),
+    photos: photos ?? p.photos,
   );
 
   void _checkSku(PartInput input, {int? exceptId}) {
+    if (input.listed && (input.sellingPrice ?? 0) <= 0) {
+      throw const ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'selling_price': 'Set a price to show this part in the shop.'});
+    }
+    final sale = input.salePrice;
+    if (sale != null && (input.sellingPrice == null || sale >= input.sellingPrice!)) {
+      throw const ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'sale_price': 'The sale price must be below the normal price.'});
+    }
     final sku = input.sku.trim().toUpperCase();
     if (sku.isNotEmpty && stored.any((p) => p.sku == sku && p.id != exceptId)) {
       throw const ApiException('Another part already uses this code.',
@@ -1742,6 +1773,7 @@ class FakeInventoryApi implements InventoryApi {
     final parts = stored.where((p) {
       if (filter == PartFilter.archived ? p.active : !p.active) return false;
       if (filter == PartFilter.low && !p.needsRestock) return false;
+      if (filter == PartFilter.listed && !p.listed) return false;
       return q.isEmpty ||
           p.name.toLowerCase().contains(q) ||
           (p.sku ?? '').toLowerCase().contains(q) ||
@@ -1784,6 +1816,35 @@ class FakeInventoryApi implements InventoryApi {
     stored[stored.indexOf(p)] = _copy(p, active: false);
   }
 
+  Part _setPhotos(int partId, List<ProductPhoto> photos) {
+    final p = _find(partId);
+    final updated = _copy(p, photos: photos);
+    stored[stored.indexOf(p)] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Part> addPhoto(int partId, PickedPhoto photo) async {
+    final p = _find(partId);
+    if (p.photos.length >= 6) {
+      throw const ApiException('A product can have up to 6 photos. Remove one first.', statusCode: 409);
+    }
+    uploaded.add(photo);
+    final id = _nextPhotoId++;
+    return _setPhotos(partId, [...p.photos, ProductPhoto(id: id, url: '/uploads/products/photo-$id.jpg')]);
+  }
+
+  @override
+  Future<Part> makeCover(int partId, int photoId) async {
+    final photos = [..._find(partId).photos];
+    final photo = photos.firstWhere((ph) => ph.id == photoId);
+    return _setPhotos(partId, [photo, ...photos..remove(photo)]);
+  }
+
+  @override
+  Future<Part> removePhoto(int partId, int photoId) async =>
+      _setPhotos(partId, _find(partId).photos.where((ph) => ph.id != photoId).toList());
+
   @override
   Future<(Part, List<StockMovement>)> move(int id, MovementInput input) async {
     lastMovement = input;
@@ -1822,6 +1883,149 @@ class FakeLocationService implements LocationService {
     calls++;
     if (error != null) throw LocationException(error!);
     return here ?? GeoPoint.dhaka;
+  }
+}
+
+/// The shop catalogue for tests; filters and sorts like the API.
+class FakeProductApi implements ProductApi {
+  FakeProductApi({List<Product>? products}) : stored = [...?products];
+
+  final List<Product> stored;
+  int searches = 0;
+  GeoPoint? lastNear;
+  ProductSort? lastSort;
+
+  /// A product as the API sends it.
+  static Product make(
+    int id,
+    String name, {
+    double price = 1000,
+    double? salePrice,
+    ProductCategory? category,
+    String? description,
+    bool inStock = true,
+    double? fewLeft,
+    List<ProductPhoto> photos = const [],
+    int shopId = 1,
+    String shopName = 'Greenline Auto Care',
+    GeoPoint? shopLocation = const GeoPoint(23.7465, 90.376),
+    String? whatsApp = '01811111111',
+    String phone = '01811111111',
+  }) => Product(
+    id: id,
+    name: name,
+    price: price,
+    salePrice: salePrice,
+    category: category,
+    description: description,
+    inStock: inStock,
+    fewLeft: fewLeft,
+    photos: photos,
+    shop: ProductShop(
+      id: shopId,
+      name: shopName,
+      area: 'Dhanmondi',
+      phone: phone,
+      whatsApp: whatsApp,
+      location: shopLocation,
+    ),
+  );
+
+  Product _withDistance(Product p, GeoPoint? near) {
+    final s = p.shop;
+    if (near == null || s.location == null) return p;
+    return Product(
+      id: p.id,
+      name: p.name,
+      price: p.price,
+      salePrice: p.salePrice,
+      description: p.description,
+      category: p.category,
+      unit: p.unit,
+      inStock: p.inStock,
+      fewLeft: p.fewLeft,
+      photos: p.photos,
+      shop: ProductShop(
+        id: s.id,
+        name: s.name,
+        area: s.area,
+        address: s.address,
+        phone: s.phone,
+        whatsApp: s.whatsApp,
+        location: s.location,
+        distanceKm: near.distanceTo(s.location!),
+        rating: s.rating,
+        reviewCount: s.reviewCount,
+      ),
+    );
+  }
+
+  @override
+  Future<List<Product>> search({
+    String query = '',
+    ProductCategory? category,
+    int? garageId,
+    GeoPoint? near,
+    double? maxKm,
+    bool onSale = false,
+    ProductSort? sort,
+  }) async {
+    searches++;
+    lastNear = near;
+    lastSort = sort;
+    final q = query.trim().toLowerCase();
+    final list = stored
+        .where((p) =>
+            (q.isEmpty || p.name.toLowerCase().contains(q) || p.shop.name.toLowerCase().contains(q)) &&
+            (category == null || p.category == category) &&
+            (garageId == null || p.shop.id == garageId) &&
+            (!onSale || p.salePrice != null))
+        .map((p) => _withDistance(p, near))
+        .toList();
+    final order = sort ?? (near != null ? ProductSort.nearest : ProductSort.newest);
+    switch (order) {
+      case ProductSort.nearest:
+        list.sort((a, b) => (a.shop.distanceKm ?? 1e9).compareTo(b.shop.distanceKm ?? 1e9));
+      case ProductSort.priceLow:
+        list.sort((a, b) => a.finalPrice.compareTo(b.finalPrice));
+      case ProductSort.priceHigh:
+        list.sort((a, b) => b.finalPrice.compareTo(a.finalPrice));
+      case ProductSort.discount:
+        list.sort((a, b) => (b.discount ?? 0).compareTo(a.discount ?? 0));
+      case ProductSort.newest:
+        list.sort((a, b) => b.id.compareTo(a.id));
+    }
+    return list;
+  }
+
+  @override
+  Future<Product> details(int id, {GeoPoint? near}) async => _withDistance(
+    stored.firstWhere(
+      (p) => p.id == id,
+      orElse: () => throw const ApiException('This product is no longer in the shop.', statusCode: 404),
+    ),
+    near,
+  );
+}
+
+/// Gives back [photo] (or throws [error]) instead of opening the gallery.
+class FakePhotoPicker implements PhotoPicker {
+  FakePhotoPicker({this.photo, this.error, this.hasCamera = false});
+
+  PickedPhoto? photo;
+  String? error;
+  @override
+  bool hasCamera;
+  final List<bool> calls = [];
+
+  /// A tiny JPEG header, enough for the upload.
+  static final jpeg = PickedPhoto([0xff, 0xd8, 0xff, 0xe0, ...List.filled(20, 0)], 'image/jpeg');
+
+  @override
+  Future<PickedPhoto?> pick({bool camera = false}) async {
+    calls.add(camera);
+    if (error != null) throw PhotoException(error!);
+    return photo;
   }
 }
 

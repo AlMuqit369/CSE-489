@@ -9,6 +9,7 @@ import 'garage_owner/my_garage_screen.dart';
 import 'garages/find_garage_screen.dart';
 import 'home/home_screen.dart';
 import 'inventory/inventory_screen.dart';
+import 'shop/shop_screen.dart';
 import 'vehicles/vehicles_screen.dart';
 
 class _Tab {
@@ -22,7 +23,7 @@ class _Tab {
 }
 
 /// Bottom-navigation shell shown after sign-in. Tabs depend on the role:
-/// * Customer: Home, Garages, Bookings, Vehicles
+/// * Customer: Home, Garages, Shop, Bookings, Vehicles
 /// * Garage owner: Home, Bookings, Inventory, My garage
 /// * Mechanic: Home, Jobs
 /// * Admin: Home (overview), Garages (verification), Users, Services
@@ -48,6 +49,7 @@ class _MainShellState extends State<MainShell> {
       UserRole.customer => [
           _Tab('Home', Icons.home_outlined, Icons.home, home),
           const _Tab('Garages', Icons.search, Icons.manage_search, FindGarageScreen(), HomeShortcut.garages),
+          const _Tab('Shop', Icons.shopping_bag_outlined, Icons.shopping_bag, ShopScreen(), HomeShortcut.shop),
           _Tab('Bookings', Icons.event_note_outlined, Icons.event_note, bookings, HomeShortcut.bookings),
           const _Tab('Vehicles', Icons.directions_car_outlined, Icons.directions_car, VehiclesScreen(),
               HomeShortcut.vehicles),

@@ -8,6 +8,53 @@ import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/shop_map.dart';
 
+/// Opens the picker for "where you are" (used when GPS is not available).
+Future<GeoPoint?> pickMyLocation(BuildContext context, {GeoPoint? initial}) {
+  return Navigator.of(context).push<GeoPoint>(MaterialPageRoute(
+    builder: (_) => LocationPickerScreen(
+      initial: initial,
+      title: 'Your location',
+      hint: 'Move the map so the pin is where you are (or where the car is).',
+    ),
+  ));
+}
+
+/// "Near me": the phone's location, or when GPS is off or not allowed, a
+/// dialog offering to pick it on the map. Returns the point and whether it
+/// came from GPS, or null when the user gave up. [onGpsFailed] runs before
+/// the dialog (e.g. to stop a spinner).
+Future<(GeoPoint, bool)?> askMyLocation(
+  BuildContext context, {
+  GeoPoint? initial,
+  VoidCallback? onGpsFailed,
+}) async {
+  try {
+    final here = await context.read<LocationService>().current();
+    return (here, true);
+  } on LocationException catch (e) {
+    if (!context.mounted) return null;
+    onGpsFailed?.call();
+    final pick = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Location not available'),
+        content: Text(e.message),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            key: const Key('near-pick-on-map'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Pick on map'),
+          ),
+        ],
+      ),
+    );
+    if (pick != true || !context.mounted) return null;
+    final picked = await pickMyLocation(context, initial: initial);
+    return picked == null ? null : (picked, false);
+  }
+}
+
 /// Pick a point by moving the map under a fixed pin, or jump to the phone's
 /// location. Pops with the chosen [GeoPoint]. Also the fallback when GPS is
 /// off or not allowed.

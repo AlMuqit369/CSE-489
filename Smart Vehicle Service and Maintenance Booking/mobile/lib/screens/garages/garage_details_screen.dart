@@ -4,16 +4,21 @@ import 'package:provider/provider.dart';
 
 import '../../models/garage.dart';
 import '../../models/geo.dart';
+import '../../models/product.dart';
 import '../../models/review.dart';
 import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
 import '../../services/links.dart';
+import '../../services/product_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/product_widgets.dart';
 import '../../widgets/shop_map.dart';
 import '../bookings/book_service_screen.dart';
 import '../reviews/garage_reviews_screen.dart';
 import '../reviews/review_widgets.dart';
+import '../shop/product_details_screen.dart';
+import '../shop/shop_screen.dart';
 
 /// Public garage profile: contact details, hours, the service menu and reviews.
 class GarageDetailsScreen extends StatefulWidget {
@@ -38,6 +43,9 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
   /// The latest few reviews; null while loading or if they failed to load.
   ReviewPage? _reviews;
 
+  /// What the shop sells; empty while loading or if it has none.
+  List<Product> _products = const [];
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +66,54 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
     } on ApiException {
       // The profile still works without its reviews.
     }
+    if (!mounted) return;
+    try {
+      final products = await context.read<ProductApi>().search(garageId: widget.garageId, near: widget.near);
+      if (mounted) setState(() => _products = products);
+    } on ApiException {
+      // Products are optional here too.
+    }
+  }
+
+  void _allProducts(Garage g) => Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => ShopScreen(garageId: g.id, garageName: g.name, near: widget.near),
+  ));
+
+  /// A row of the shop's products (shown only when it sells some).
+  List<Widget> _productsSection(Garage g) {
+    if (_products.isEmpty) return const [];
+    return [
+      const SizedBox(height: 24),
+      Row(
+        children: [
+          Expanded(child: Text('Products', style: Theme.of(context).textTheme.titleMedium)),
+          TextButton(
+            key: const Key('garage-all-products'),
+            onPressed: () => _allProducts(g),
+            child: Text('See all ${_products.length}'),
+          ),
+        ],
+      ),
+      SizedBox(
+        height: ProductCard.height - 20,
+        child: ListView.separated(
+          key: const Key('garage-products'),
+          scrollDirection: Axis.horizontal,
+          itemCount: _products.length.clamp(0, 8),
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, i) => SizedBox(
+            width: 160,
+            child: ProductCard(
+              product: _products[i],
+              showShop: false,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => ProductDetailsScreen(productId: _products[i].id, initial: _products[i], near: widget.near),
+              )),
+            ),
+          ),
+        ),
+      ),
+    ];
   }
 
   void _allReviews(Garage g) => Navigator.of(context).push(
@@ -114,6 +170,7 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
                       _ServiceTile(service: s, onTap: () => _book(g, s.serviceId)),
                       const SizedBox(height: 8),
                     ],
+                  ..._productsSection(g),
                   ..._reviewsSection(g),
                 ],
               ),

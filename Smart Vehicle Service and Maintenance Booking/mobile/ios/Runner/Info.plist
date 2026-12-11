@@ -4,6 +4,10 @@
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location is used to show garages near you and, when you ask for roadside help, to send the garage where you are.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose photos of the parts you list in the shop.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take photos of the parts you list in the shop.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>https</string>

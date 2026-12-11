@@ -9,6 +9,7 @@ const serviceRoutes = require('./routes/services');
 const bookingRoutes = require('./routes/bookings');
 const adminRoutes = require('./routes/admin');
 const inventoryRoutes = require('./routes/inventory');
+const productRoutes = require('./routes/products');
 
 const app = express();
 
@@ -16,6 +17,11 @@ app.use(cors());
 app.use(express.json({ limit: '100kb' }));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+// Product photos. File names are random and only JPEG/PNG/WebP is saved.
+app.use('/uploads', express.static(config.uploadDir, {
+  maxAge: '7d',
+  setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
+}));
 app.use('/api/auth', authRoutes);
 app.use('/api/vehicles', vehicleRoutes);
 app.use('/api/garages', garageRoutes);
@@ -23,6 +29,7 @@ app.use('/api/services', serviceRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/inventory', inventoryRoutes);
+app.use('/api/products', productRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Not found.' }));
 
@@ -30,6 +37,11 @@ app.use((req, res) => res.status(404).json({ message: 'Not found.' }));
 app.use((err, req, res, _next) => {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ message: 'Request body must be valid JSON.' });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({
+      message: req.path.endsWith('/photos') ? 'That photo is too large. Pick one under 5 MB.' : 'The request is too large.',
+    });
   }
   console.error(err);
   return res.status(500).json({ message: 'Something went wrong on the server. Please try again.' });
