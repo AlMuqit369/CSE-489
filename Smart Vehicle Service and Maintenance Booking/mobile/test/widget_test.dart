@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_vehicle_service/state/chat_controller.dart';
 import 'package:smart_vehicle_service/main.dart';
 import 'package:smart_vehicle_service/widgets/shop_map.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
@@ -70,6 +71,8 @@ Future<AuthController> pumpApp(WidgetTester tester, {FakeAuthApi? api, TokenStor
     inventoryApi: FakeInventoryApi(),
     productApi: FakeProductApi(),
     photoPicker: FakePhotoPicker(),
+    chatApi: FakeChatApi(),
+    chatSettings: const ChatSettings.noPolling(),
     location: FakeLocationService(),
     links: FakeLinks(),
     mapSettings: const MapSettings(showTiles: false),

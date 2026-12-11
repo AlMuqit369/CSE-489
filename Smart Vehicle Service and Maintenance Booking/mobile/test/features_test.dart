@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_vehicle_service/state/chat_controller.dart';
 import 'package:smart_vehicle_service/main.dart';
 import 'package:smart_vehicle_service/widgets/shop_map.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
@@ -25,6 +26,7 @@ Future<void> pumpSignedIn(
   FakeLinks? links,
   FakeProductApi? products,
   FakePhotoPicker? photos,
+  FakeChatApi? chats,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.5;
@@ -52,6 +54,8 @@ Future<void> pumpSignedIn(
     inventoryApi: inventory ?? FakeInventoryApi(),
     productApi: products ?? FakeProductApi(),
     photoPicker: photos ?? FakePhotoPicker(),
+    chatApi: chats ?? FakeChatApi(),
+    chatSettings: const ChatSettings.noPolling(),
     location: location ?? FakeLocationService(),
     links: links ?? FakeLinks(),
     mapSettings: const MapSettings(showTiles: false),

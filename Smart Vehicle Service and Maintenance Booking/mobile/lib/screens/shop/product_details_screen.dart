@@ -11,6 +11,7 @@ import '../../services/product_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/product_widgets.dart';
+import '../chat/chat_screen.dart';
 import '../garages/garage_details_screen.dart';
 
 /// A product in the shop: photos, price and discount, stock, description and
@@ -112,10 +113,18 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   const SizedBox(height: 8),
                   _shopCard(p),
                   const SizedBox(height: 12),
+                  FilledButton.icon(
+                    key: const Key('product-message'),
+                    onPressed: () => openShopChat(context, garageId: p.shop.id, product: p),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                    icon: const Icon(Icons.forum_outlined),
+                    label: const Text('Message the shop'),
+                  ),
+                  const SizedBox(height: 8),
                   _actions(p),
                   const SizedBox(height: 8),
                   const Text(
-                    'Ask the shop on WhatsApp or by phone to check the part fits your car.',
+                    'Ask the shop here, on WhatsApp or by phone to check the part fits your car.',
                     style: TextStyle(fontSize: 12, color: AppColors.muted),
                   ),
                 ],

@@ -8,6 +8,8 @@ import '../../models/vehicle.dart';
 import '../admin/admin_overview_section.dart';
 import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
+import '../../state/chat_controller.dart';
+import '../chat/chats_screen.dart';
 import '../../state/inventory_controller.dart';
 import '../bookings/bookings_screen.dart';
 import '../../state/vehicles_controller.dart';
@@ -66,10 +68,31 @@ class HomeScreen extends StatelessWidget {
           children: [
             BrandBadge(size: 32),
             SizedBox(width: 10),
-            Text('SMART VEHICLE', style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 1)),
+            Flexible(
+              child: Text(
+                'SMART VEHICLE',
+                overflow: TextOverflow.fade,
+                softWrap: false,
+                style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 1),
+              ),
+            ),
           ],
         ),
         actions: [
+          if (ChatController.canChat(user))
+            Builder(builder: (context) {
+              final unread = context.watch<ChatController>().unread;
+              return IconButton(
+                key: const Key('home-chats'),
+                tooltip: unread == 0 ? 'Messages' : 'Messages ($unread unread)',
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChatsScreen())),
+                icon: Badge(
+                  isLabelVisible: unread > 0,
+                  label: Text('$unread'),
+                  child: const Icon(Icons.forum_outlined),
+                ),
+              );
+            }),
           IconButton(
             key: const Key('home-signout'),
             tooltip: 'Sign out',
@@ -145,6 +168,18 @@ class HomeScreen extends StatelessWidget {
                     ? 'No new booking requests'
                     : '$requests new booking request${requests == 1 ? '' : 's'}',
                 onTap: () => onShortcut?.call(HomeShortcut.bookings),
+              );
+            }),
+            const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final unread = context.watch<ChatController>().unread;
+              return _ActionTile(
+                key: const Key('home-messages'),
+                icon: Icons.forum_outlined,
+                label: unread == 0
+                    ? 'Customer messages'
+                    : '$unread unread message${unread == 1 ? '' : 's'} from customers',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChatsScreen())),
               );
             }),
             const SizedBox(height: 12),

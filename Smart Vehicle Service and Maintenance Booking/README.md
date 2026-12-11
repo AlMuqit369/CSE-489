@@ -223,6 +223,20 @@ Owner endpoints (`/garages/mine/*`, `/bookings`, `/inventory`) work on the branc
 | PUT | `/api/inventory/:id/photos/:photoId/cover` | garage owner |
 | DELETE | `/api/inventory/:id/photos/:photoId` | garage owner |
 
+**Feature 14 – Chat between customers and shops**
+- **Customers** tap **Message the shop** on a product page (the product is attached as a card: "Is this available?") or on a garage's page. Each shop or branch has one conversation per customer. WhatsApp and Call stay available in the chat's top bar.
+- **Garage owners** see every customer's chat for **all their branches** in one list (each row names the branch), from the *Customer messages* tile on Home. The customer's phone number is not shared in the chat.
+- Both see a **Messages** icon on Home with an **unread badge** (checked every 30 s). An open chat checks for new messages every 4 s, shows **Seen** under your last message once the other side has read it, and loads earlier messages 50 at a time. A product card that was taken off the shop says *No longer in the shop*.
+- Customers can only write to verified shops; if a shop is suspended, the chat stays readable and the owner can still answer.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| GET | `/api/chats` → conversations (newest first) with unread counts | customer, garage owner |
+| GET | `/api/chats/unread` | customer, garage owner |
+| POST | `/api/chats` `{garage_id, body?, product_id?}` → opens the chat with a shop, sending the first message if given | customer |
+| GET | `/api/chats/:id/messages?after=&before=` → newest 50, older with `before`, only newer with `after`; marks the chat read | customer, garage owner |
+| POST | `/api/chats/:id/messages` `{body, product_id?}` (1–2000 characters; the product must be listed by that shop) | customer, garage owner |
+
 ## 1. Start MySQL (XAMPP)
 
 1. Install XAMPP from https://www.apachefriends.org/download.html

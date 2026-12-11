@@ -671,3 +671,40 @@ Ref fk_stock_part: inventory_transactions.part_id > inventory_parts.id [delete: 
 Ref fk_photos_part: product_photos.part_id > inventory_parts.id [delete: cascade]
 Ref fk_stock_booking: inventory_transactions.booking_id > bookings.id [delete: set null]
 Ref fk_stock_user: inventory_transactions.recorded_by_user_id > users.id [delete: set null]
+
+Table conversations {
+  id int [pk, increment]
+  customer_user_id int [not null]
+  garage_id int [not null, note: 'the shop or branch']
+  last_message_id int [null]
+  last_message_at datetime [null, note: 'for newest-first lists']
+  customer_last_read_id int [not null, default: 0, note: 'last message the customer has read']
+  garage_last_read_id int [not null, default: 0, note: 'last message the shop has read']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Note: 'One chat per customer and shop. Unread = messages from the other side after my last read id.'
+
+  Indexes {
+    (customer_user_id, garage_id) [unique, name: 'uq_conversation']
+    (garage_id, last_message_at) [name: 'idx_conversations_garage']
+  }
+}
+
+Table chat_messages {
+  id int [pk, increment]
+  conversation_id int [not null]
+  sender_user_id int [null, note: 'null if the user was deleted']
+  body text [not null, note: '1-2000 characters']
+  product_id int [null, note: 'a listed part the message asks about']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (conversation_id, id) [name: 'idx_messages_conversation']
+  }
+}
+
+Ref: conversations.customer_user_id > users.id [delete: cascade]
+Ref: conversations.garage_id > garages.id [delete: cascade]
+Ref: chat_messages.conversation_id > conversations.id [delete: cascade]
+Ref: chat_messages.sender_user_id > users.id [delete: set null]
+Ref: chat_messages.product_id > inventory_parts.id [delete: set null]

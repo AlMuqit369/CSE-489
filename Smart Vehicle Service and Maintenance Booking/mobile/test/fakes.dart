@@ -1,6 +1,7 @@
 import 'package:smart_vehicle_service/models/admin.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/booking.dart';
+import 'package:smart_vehicle_service/models/chat.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
 import 'package:smart_vehicle_service/models/geo.dart';
 import 'package:smart_vehicle_service/models/inventory.dart';
@@ -12,6 +13,7 @@ import 'package:smart_vehicle_service/models/quotation.dart';
 import 'package:smart_vehicle_service/models/review.dart';
 import 'package:smart_vehicle_service/services/admin_api.dart';
 import 'package:smart_vehicle_service/services/booking_api.dart';
+import 'package:smart_vehicle_service/services/chat_api.dart';
 import 'package:smart_vehicle_service/models/vehicle.dart';
 import 'package:smart_vehicle_service/services/api_client.dart';
 import 'package:smart_vehicle_service/services/garage_api.dart';
@@ -2006,6 +2008,139 @@ class FakeProductApi implements ProductApi {
     ),
     near,
   );
+}
+
+/// One fake conversation and its messages.
+class FakeChat {
+  FakeChat(this.conversation);
+
+  Conversation conversation;
+  final List<ChatMessage> messages = [];
+
+  /// The other side has read up to this message id.
+  int seenUpTo = 0;
+}
+
+/// Chats kept in memory. The signed-in user is "me"; [receive] adds a
+/// message from the other side (the shop for a customer, or the customer).
+class FakeChatApi implements ChatApi {
+  FakeChatApi({this.shops = const {}, this.pageSize = 50});
+
+  /// Shops a customer can open a chat with: id -> name.
+  final Map<int, String> shops;
+  final int pageSize;
+  final Map<int, FakeChat> chats = {};
+  int _nextChat = 1;
+  int _nextMessage = 1;
+  final List<(int, String, int?)> sent = [];
+  Set<int> closedShops = {};
+
+  Conversation _conversation(int id, int garageId, String garageName, {String customer = 'Alex Morgan'}) => Conversation(
+    id: id,
+    garageId: garageId,
+    garageName: garageName,
+    garageArea: 'Dhanmondi',
+    garagePhone: '01811111111',
+    garageWhatsApp: '01811111111',
+    customerName: customer,
+    garageOpen: !closedShops.contains(garageId),
+  );
+
+  /// Adds a chat (e.g. for a shop owner) without messages.
+  FakeChat addChat(int garageId, String garageName, {String customer = 'Alex Morgan'}) {
+    final id = _nextChat++;
+    return chats[id] = FakeChat(_conversation(id, garageId, garageName, customer: customer));
+  }
+
+  ChatMessage _add(FakeChat chat, String body, {required bool fromMe, ChatProduct? product, String? sender}) {
+    final m = ChatMessage(
+      id: _nextMessage++,
+      body: body,
+      fromMe: fromMe,
+      senderName: sender,
+      product: product,
+      createdAt: DateTime.now(),
+    );
+    chat.messages.add(m);
+    return m;
+  }
+
+  /// A message from the other side, unread until the chat is opened.
+  ChatMessage receive(int chatId, String body, {ChatProduct? product}) =>
+      _add(chats[chatId]!, body, fromMe: false, product: product, sender: 'Them');
+
+  int _unreadOf(FakeChat c) => c.messages.where((m) => !m.fromMe && m.id > _readUpTo[c.conversation.id]!).length;
+  final Map<int, int> _readUpTo = {};
+
+  Conversation _withLast(FakeChat c) {
+    final last = c.messages.isEmpty ? null : c.messages.last;
+    final cv = c.conversation;
+    _readUpTo.putIfAbsent(cv.id, () => 0);
+    return Conversation(
+      id: cv.id,
+      garageId: cv.garageId,
+      garageName: cv.garageName,
+      garageArea: cv.garageArea,
+      garagePhone: cv.garagePhone,
+      garageWhatsApp: cv.garageWhatsApp,
+      customerName: cv.customerName,
+      garageOpen: !closedShops.contains(cv.garageId),
+      lastMessage: last == null
+          ? null
+          : ChatPreview(body: last.body, fromMe: last.fromMe, hasProduct: last.product != null, createdAt: last.createdAt),
+      unread: _unreadOf(c),
+    );
+  }
+
+  @override
+  Future<(List<Conversation>, int)> conversations() async {
+    final list = chats.values.where((c) => c.messages.isNotEmpty).map(_withLast).toList()
+      ..sort((a, b) => b.lastMessage!.createdAt!.compareTo(a.lastMessage!.createdAt!));
+    return (list, list.fold(0, (n, c) => n + c.unread));
+  }
+
+  @override
+  Future<int> unread() async => (await conversations()).$2;
+
+  @override
+  Future<(Conversation, ChatMessage?)> open(int garageId, {String? body, int? productId}) async {
+    final name = shops[garageId];
+    if (name == null) throw const ApiException('Shop not found.', statusCode: 404);
+    final chat = chats.values.where((c) => c.conversation.garageId == garageId).firstOrNull ?? addChat(garageId, name);
+    final m = body == null ? null : await send(chat.conversation.id, body, productId: productId);
+    return (_withLast(chat), m);
+  }
+
+  @override
+  Future<ChatPage> messages(int conversationId, {int? after, int? before}) async {
+    final chat = chats[conversationId];
+    if (chat == null) throw const ApiException('Chat not found.', statusCode: 404);
+    final all = chat.messages;
+    List<ChatMessage> page;
+    var hasMore = false;
+    if (after != null) {
+      page = all.where((m) => m.id > after).toList();
+    } else {
+      final older = before == null ? all : all.where((m) => m.id < before).toList();
+      hasMore = older.length > pageSize;
+      page = older.sublist(older.length - (hasMore ? pageSize : older.length));
+    }
+    if (all.isNotEmpty) _readUpTo[conversationId] = all.last.id;
+    return ChatPage(conversation: _withLast(chat), messages: page, hasMore: hasMore, seenUpTo: chat.seenUpTo);
+  }
+
+  @override
+  Future<ChatMessage> send(int conversationId, String body, {int? productId}) async {
+    final chat = chats[conversationId]!;
+    if (closedShops.contains(chat.conversation.garageId)) {
+      throw const ApiException('This shop is not taking messages right now.', statusCode: 409);
+    }
+    sent.add((conversationId, body, productId));
+    final product = productId == null ? null : ChatProduct(id: productId, name: 'Product $productId', finalPrice: 3900);
+    final m = _add(chat, body, fromMe: true, product: product, sender: 'Alex Morgan');
+    _readUpTo[conversationId] = m.id;
+    return m;
+  }
 }
 
 /// Gives back [photo] (or throws [error]) instead of opening the gallery.

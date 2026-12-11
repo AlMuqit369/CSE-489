@@ -519,3 +519,37 @@ INSERT IGNORE INTO services (name, description) VALUES
   ('AC service',          'Air-conditioning check and gas refill'),
   ('Car wash',            'Exterior and interior cleaning'),
   ('Diagnostics',         'Computer diagnostics and fault scan');
+
+-- Feature: Customer-shop chat -------------------------------------------------
+-- One conversation per customer and shop (garage/branch). The *_last_read_id
+-- columns are the newest message each side has seen, for unread counts and "Seen".
+CREATE TABLE IF NOT EXISTS conversations (
+  id                     INT       NOT NULL AUTO_INCREMENT,
+  customer_user_id       INT       NOT NULL,
+  garage_id              INT       NOT NULL,
+  last_message_id        INT       NULL,
+  last_message_at        DATETIME  NULL,
+  customer_last_read_id  INT       NOT NULL DEFAULT 0,
+  garage_last_read_id    INT       NOT NULL DEFAULT 0,
+  created_at             DATETIME  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_conversation (customer_user_id, garage_id),
+  KEY idx_conversations_garage (garage_id, last_message_at),
+  CONSTRAINT fk_conv_customer FOREIGN KEY (customer_user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_conv_garage FOREIGN KEY (garage_id) REFERENCES garages (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A message; product_id attaches a product card (e.g. "Is this available?").
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id               INT       NOT NULL AUTO_INCREMENT,
+  conversation_id  INT       NOT NULL,
+  sender_user_id   INT       NULL,
+  body             TEXT      NOT NULL,
+  product_id       INT       NULL,
+  created_at       DATETIME  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_messages_conversation (conversation_id, id),
+  CONSTRAINT fk_msg_conversation FOREIGN KEY (conversation_id) REFERENCES conversations (id) ON DELETE CASCADE,
+  CONSTRAINT fk_msg_sender FOREIGN KEY (sender_user_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_msg_product FOREIGN KEY (product_id) REFERENCES inventory_parts (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

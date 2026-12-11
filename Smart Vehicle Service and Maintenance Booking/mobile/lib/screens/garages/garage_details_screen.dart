@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/app_user.dart';
 import '../../models/garage.dart';
 import '../../models/geo.dart';
 import '../../models/product.dart';
@@ -10,6 +11,7 @@ import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
 import '../../services/links.dart';
 import '../../services/product_api.dart';
+import '../../state/auth_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/product_widgets.dart';
@@ -17,6 +19,7 @@ import '../../widgets/shop_map.dart';
 import '../bookings/book_service_screen.dart';
 import '../reviews/garage_reviews_screen.dart';
 import '../reviews/review_widgets.dart';
+import '../chat/chat_screen.dart';
 import '../shop/product_details_screen.dart';
 import '../shop/shop_screen.dart';
 
@@ -149,6 +152,16 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
                   _header(context, g),
                   const SizedBox(height: 16),
                   _actions(g),
+                  if (context.read<AuthController>().user?.role == UserRole.customer) ...[
+                    const SizedBox(height: 8),
+                    FilledButton.tonalIcon(
+                      key: const Key('garage-message'),
+                      onPressed: () => openShopChat(context, garageId: g.id),
+                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                      icon: const Icon(Icons.forum_outlined),
+                      label: const Text('Message the shop'),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   _contact(g),
                   if (g.location != null) ...[
