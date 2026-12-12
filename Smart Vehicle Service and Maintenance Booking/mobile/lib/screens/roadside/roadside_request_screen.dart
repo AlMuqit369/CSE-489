@@ -17,6 +17,7 @@ import '../../widgets/reason_dialog.dart';
 import '../../widgets/shop_map.dart';
 import '../chat/chat_screen.dart';
 import '../orders/order_widgets.dart' show AmountRow, formatWhen, showSandboxPayment;
+import 'request_help_screen.dart';
 
 /// One roadside request. The customer follows it (who is coming, ETA, call
 /// them, pay at the end); a shop owner accepts it, updates it and finishes
@@ -35,6 +36,10 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
   late RoadsideRequest? _request = widget.initial;
   String? _error;
   bool _busy = false;
+
+  /// Shops that could come, to call directly when nobody has accepted for a while.
+  List<RoadsideHelper>? _helpers;
+  bool _helpersAsked = false;
   Timer? _poll;
   final _eta = TextEditingController(text: '20');
   int? _branchId;
@@ -205,7 +210,7 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
                 Expanded(child: Text(r.problem.label, style: Theme.of(context).textTheme.titleLarge)),
                 StatusPill(
                   key: const Key('roadside-status'),
-                  label: r.status.label,
+                  label: r.statusLabel,
                   color: switch (r.status) {
                     RoadsideStatus.open => AppColors.accent,
                     RoadsideStatus.cancelled => AppColors.error,
@@ -236,6 +241,10 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
             ),
             const SizedBox(height: 12),
             _statusCard(r, shop),
+            if (!shop && r.waitedLong()) ...[
+              const SizedBox(height: 12),
+              _callDirectlyCard(r),
+            ],
             const SizedBox(height: 12),
             _detailsCard(r, shop),
             if (r.finalAmount != null) ...[
@@ -281,6 +290,49 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
     );
   }
 
+  /// Customer, after waiting a while with no shop: nearby shops to call directly.
+  Widget _callDirectlyCard(RoadsideRequest r) {
+    if (!_helpersAsked) {
+      _helpersAsked = true;
+      context.read<RoadsideApi>().nearby(r.location).then((h) {
+        if (mounted) setState(() => _helpers = h);
+      }, onError: (_) {});
+    }
+    final callable = (_helpers ?? const <RoadsideHelper>[]).where((h) => (h.phone ?? '').isNotEmpty).toList();
+    return AppCard(
+      key: const Key('roadside-call-directly'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('No shop has answered yet', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          const Text(
+            'Shops may be busy. You can keep waiting, or call one directly.',
+            style: TextStyle(color: AppColors.muted, fontSize: 13),
+          ),
+          if (_helpers == null) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+          for (final h in callable)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('${h.name} · ${formatDistance(h.distanceKm)}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ),
+                  OutlinedButton.icon(
+                    key: Key('roadside-call-helper-${h.id}'),
+                    onPressed: () => _launch(Links.call(h.phone!), 'the phone app'),
+                    icon: const Icon(Icons.call_outlined, size: 18),
+                    label: const Text('Call'),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// Who is coming and when, or what the shop should do next.
   Widget _statusCard(RoadsideRequest r, bool shop) {
     final s = r.shop;
@@ -288,7 +340,11 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
     if (r.status == RoadsideStatus.open) {
       text = shop
           ? 'Nearest branch: ${r.branches.isEmpty ? '-' : '${r.branches.first.name}, ${formatDistance(r.branches.first.distanceKm)} away'}'
-          : 'Waiting for a shop nearby to accept. Keep your phone on.';
+          : 'Waiting for a shop nearby to accept. Keep your phone on.'
+              '${r.expiresAt == null ? '' : ' If no shop accepts by ${formatTime(r.expiresAt!)}, the request closes.'}';
+    } else if (r.expired) {
+      text = 'No shop accepted in time, so the request was closed. '
+          '${shop ? '' : 'You can ask again, or call a garage directly.'}';
     } else if (r.status == RoadsideStatus.cancelled) {
       text = 'Cancelled${r.cancelReason == null ? '' : ': ${r.cancelReason}'}';
     } else if (s == null) {
@@ -506,6 +562,18 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
         padding: EdgeInsets.only(top: 4),
         child: Text('Or pay the shop in cash; they mark it here.',
             textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppColors.muted)),
+      ));
+      gap();
+    }
+    if (!shop && r.status == RoadsideStatus.cancelled) {
+      out.add(FilledButton.icon(
+        key: const Key('roadside-ask-again'),
+        onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(
+          builder: (_) => RequestHelpScreen(again: r),
+        )),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), backgroundColor: AppColors.error),
+        icon: const Icon(Icons.sos),
+        label: const Text('Ask for help again'),
       ));
       gap();
     }

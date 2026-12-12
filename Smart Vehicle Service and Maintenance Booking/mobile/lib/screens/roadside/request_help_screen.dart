@@ -19,7 +19,10 @@ import 'roadside_request_screen.dart';
 /// share where you are, and every shop in range that offers roadside help
 /// gets the request; the first to accept comes out.
 class RequestHelpScreen extends StatefulWidget {
-  const RequestHelpScreen({super.key});
+  const RequestHelpScreen({super.key, this.again});
+
+  /// An earlier request to fill the form from (asking again after it closed).
+  final RoadsideRequest? again;
 
   @override
   State<RequestHelpScreen> createState() => _RequestHelpScreenState();
@@ -28,9 +31,9 @@ class RequestHelpScreen extends StatefulWidget {
 class _RequestHelpScreenState extends State<RequestHelpScreen> {
   final _form = GlobalKey<FormState>();
   late final _phone = TextEditingController(text: context.read<AuthController>().user?.phone ?? '');
-  final _note = TextEditingController();
-  final _description = TextEditingController();
-  RoadsideProblem? _problem;
+  late final _note = TextEditingController(text: widget.again?.locationNote);
+  late final _description = TextEditingController(text: widget.again?.description);
+  late RoadsideProblem? _problem = widget.again?.problem;
   GeoPoint? _location;
   bool _fromGps = false;
   bool _locating = false;
@@ -43,6 +46,14 @@ class _RequestHelpScreenState extends State<RequestHelpScreen> {
     super.initState();
     final vehicles = context.read<VehiclesController>().vehicles;
     if (vehicles.length == 1) _vehicleId = vehicles.first.id;
+    final again = widget.again;
+    if (again != null) {
+      if ((again.contactPhone ?? '').isNotEmpty) _phone.text = again.contactPhone!;
+      // Same spot as before; also looks up who can come now.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _setLocation(again.location, fromGps: false);
+      });
+    }
   }
 
   @override

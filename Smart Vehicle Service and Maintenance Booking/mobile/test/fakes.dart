@@ -2538,7 +2538,7 @@ class FakeLinks implements Links {
 /// the same steps as the server. [shopSide] answers as a shop owner.
 class FakeRoadsideApi implements RoadsideApi {
   FakeRoadsideApi({this.shopSide = false, List<RoadsideHelper>? helpers, List<Map<String, dynamic>>? requests})
-      : helpers = helpers ?? [const RoadsideHelper(id: 1, name: 'Greenline Auto Care', fee: 500, distanceKm: 2.4)],
+      : helpers = helpers ?? [const RoadsideHelper(id: 1, name: 'Greenline Auto Care', fee: 500, distanceKm: 2.4, phone: '01811111111')],
         stored = [...?requests];
 
   final bool shopSide;
@@ -2650,12 +2650,33 @@ class FakeRoadsideApi implements RoadsideApi {
       'status': 'open',
       'payment': {'status': 'unpaid'},
       'created_at': DateTime.now().toUtc().toIso8601String(),
+      'open_since': DateTime.now().toUtc().toIso8601String(),
+      'expires_at': DateTime.now().add(const Duration(minutes: 30)).toUtc().toIso8601String(),
       'history': <Map<String, dynamic>>[
         {'status': 'open', 'note': '${input.problem.label}: sent to ${helpers.length} shops nearby', 'by': 'Alex Morgan'},
       ],
     };
     stored.add(r);
     return _out(r);
+  }
+
+  /// Pretends the open request has waited [minutes] for a shop.
+  void waited(int id, int minutes) {
+    final since = DateTime.now().subtract(Duration(minutes: minutes));
+    _find(id)
+      ..['open_since'] = since.toUtc().toIso8601String()
+      ..['expires_at'] = since.add(const Duration(minutes: 30)).toUtc().toIso8601String();
+  }
+
+  /// No shop accepted in time: the server closes the request.
+  void expire(int id) {
+    final r = _find(id);
+    r['status'] = 'cancelled';
+    r['cancel_reason'] = 'No shop accepted in time';
+    r['expired'] = true;
+    r['open_since'] = null;
+    r['expires_at'] = null;
+    (r['history'] as List).add({'status': 'cancelled', 'note': 'No shop accepted within 30 minutes, so the request was closed.'});
   }
 
   /// The shop accepting (customer-side tests call this to move a request on).

@@ -12,11 +12,44 @@ const { point, DISTANCE_SQL } = require('../garageData');
 //   open -> accepted -> on_the_way -> arrived -> completed
 //   open | accepted | on_the_way -> cancelled (customer)
 //   accepted | on_the_way -> open again (the shop drops it, with a reason)
+//   open for ROADSIDE_EXPIRE_MINUTES (default 30) with no shop -> closed
 //
 // The customer's phone is shown to a shop only once it has accepted.
 // Payment after the work: cash (the shop marks it) or online (SANDBOX).
 const router = express.Router();
 router.use(requireAuth, requireRole('customer', 'garage_owner'));
+
+// An open request no shop accepts in time is closed, so the customer is not
+// left waiting (and can ask again or call a garage). The clock starts when
+// the request is sent, or again when a shop drops it.
+const EXPIRE_MINUTES = Number(process.env.ROADSIDE_EXPIRE_MINUTES) || 30;
+const EXPIRED_REASON = 'No shop accepted in time';
+
+/** Closes open requests that have waited too long. */
+async function expireStale(db) {
+  const [stale] = await db.query(
+    "SELECT id FROM roadside_requests WHERE status = 'open' AND updated_at < NOW() - INTERVAL ? MINUTE",
+    [EXPIRE_MINUTES],
+  );
+  if (!stale.length) return;
+  const ids = stale.map((r) => r.id);
+  const [result] = await db.query(
+    "UPDATE roadside_requests SET status = 'cancelled', cancel_reason = ? WHERE id IN (?) AND status = 'open'",
+    [EXPIRED_REASON, ids],
+  );
+  if (!result.affectedRows) return;
+  await db.query(
+    `INSERT INTO roadside_history (request_id, status, note)
+     SELECT r.id, 'cancelled', ? FROM roadside_requests r
+      WHERE r.id IN (?) AND r.cancel_reason = ? AND r.status = 'cancelled'
+        AND NOT EXISTS (SELECT 1 FROM roadside_history h WHERE h.request_id = r.id AND h.status = 'cancelled')`,
+    [`No shop accepted within ${EXPIRE_MINUTES} minutes, so the request was closed. You can ask again.`, ids, EXPIRED_REASON],
+  );
+}
+router.use(async (req, res, next) => {
+  await expireStale(getPool());
+  next();
+});
 
 const PROBLEMS = ['flat_tyre', 'battery', 'wont_start', 'fuel', 'overheating', 'locked_out', 'accident', 'other'];
 const PROBLEM_LABEL = {
@@ -132,6 +165,11 @@ function toRequest(row, auth, { reach = [], history = null } = {}) {
       paid_at: row.paid_at,
     },
     cancel_reason: row.cancel_reason,
+    // Closed because no shop accepted in time (not by the customer).
+    expired: row.status === 'cancelled' && row.cancel_reason === EXPIRED_REASON,
+    // While open: since when it has waited, and when it closes if no shop accepts.
+    open_since: row.status === 'open' ? row.updated_at : null,
+    expires_at: row.status === 'open' ? new Date(new Date(row.updated_at).getTime() + EXPIRE_MINUTES * 60000) : null,
     created_at: row.created_at,
     accepted_at: row.accepted_at,
     completed_at: row.completed_at,

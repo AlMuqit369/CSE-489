@@ -51,7 +51,7 @@ void main() {
     expect(roadside.lastInput?.location, here);
     expect(roadside.lastInput?.locationNote, 'Opposite the metro gate');
     expect(_status('Finding a shop'), findsOneWidget);
-    expect(find.text('Waiting for a shop nearby to accept. Keep your phone on.'), findsOneWidget);
+    expect(find.textContaining('Waiting for a shop nearby to accept. Keep your phone on.'), findsOneWidget);
     expect(find.byKey(const Key('pin-car')), findsOneWidget);
     expect(find.byKey(const Key('roadside-pay')), findsNothing);
 
@@ -115,6 +115,52 @@ void main() {
     expect(_status('Cancelled'), findsOneWidget);
     expect(roadside.stored.single['status'], 'cancelled');
     expect(find.byKey(const Key('roadside-cancel')), findsNothing);
+  });
+
+  testWidgets('a request nobody accepts: call a shop directly, then ask again once it closes', (tester) async {
+    final roadside = FakeRoadsideApi();
+    final links = FakeLinks();
+    await pumpSignedIn(tester, role: UserRole.customer, roadside: roadside, links: links);
+    await _tall(tester);
+
+    await tap(tester, find.byKey(const Key('home-roadside')));
+    await tap(tester, find.byKey(const Key('problem-wont_start')));
+    await tap(tester, find.byKey(const Key('help-my-location')));
+    await tester.enterText(find.byKey(const Key('help-note')), 'Near the bus stop');
+    await tap(tester, find.byKey(const Key('help-send')));
+    // Says when it will close; no "call directly" yet.
+    expect(find.textContaining('If no shop accepts by'), findsOneWidget);
+    expect(find.byKey(const Key('roadside-call-directly')), findsNothing);
+    final id = roadside.stored.single['id'] as int;
+
+    // 12 minutes later nobody has answered: nearby shops to call.
+    roadside.waited(id, 12);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('home-roadside')));
+    expect(find.text('No shop has answered yet'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('roadside-call-helper-1')));
+    expect(links.opened.last.toString(), 'tel:01811111111');
+
+    // 30 minutes: closed by the server.
+    roadside.expire(id);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('home-roadside')));
+    expect(_status('No shop accepted'), findsOneWidget);
+    expect(find.textContaining('No shop accepted in time, so the request was closed.'), findsOneWidget);
+    expect(find.byKey(const Key('roadside-cancel')), findsNothing);
+
+    // Ask again: the form is filled from the old request.
+    await tap(tester, find.byKey(const Key('roadside-ask-again')));
+    expect(find.text('Roadside help'), findsOneWidget);
+    expect(find.text('Near the bus stop'), findsOneWidget);
+    expect(find.text('1 shop nearby can come'), findsOneWidget);
+    await tap(tester, find.byKey(const Key('help-send')));
+    expect(roadside.stored.length, 2);
+    expect(roadside.lastInput?.problem, RoadsideProblem.wontStart);
+    expect(roadside.lastInput?.locationNote, 'Near the bus stop');
+    expect(_status('Finding a shop'), findsOneWidget);
   });
 
   testWidgets('shop accepts a request nearby, goes out and finishes with cash', (tester) async {

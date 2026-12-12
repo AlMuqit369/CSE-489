@@ -184,7 +184,7 @@ class _RequestTile extends StatelessWidget {
             const SizedBox(width: 8),
             StatusPill(
               // A finished job still waiting for the money stands out.
-              label: r.actions.canPay || r.actions.canMarkCash ? 'To pay' : r.status.label,
+              label: r.actions.canPay || r.actions.canMarkCash ? 'To pay' : r.statusLabel,
               color: r.actions.canPay || r.actions.canMarkCash ? AppColors.accent : switch (r.status) {
                 RoadsideStatus.open => AppColors.accent,
                 RoadsideStatus.cancelled => AppColors.error,

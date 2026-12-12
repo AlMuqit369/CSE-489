@@ -68,11 +68,12 @@ enum RoadsideStatus {
 
 /// A shop that can come to a location (before the request is sent).
 class RoadsideHelper {
-  const RoadsideHelper({required this.id, required this.name, required this.fee, required this.distanceKm, this.area});
+  const RoadsideHelper({required this.id, required this.name, required this.fee, required this.distanceKm, this.area, this.phone});
 
   final int id;
   final String name;
   final String? area;
+  final String? phone;
   final double fee;
   final double distanceKm;
 
@@ -80,6 +81,7 @@ class RoadsideHelper {
     id: (json['id'] as num).toInt(),
     name: json['name'] as String? ?? '',
     area: json['area'] as String?,
+    phone: json['business_phone'] as String?,
     fee: _optNum(json['fee']) ?? 0,
     distanceKm: _optNum(json['distance_km']) ?? 0,
   );
@@ -220,6 +222,9 @@ class RoadsideRequest {
     this.workNote,
     this.payment = const RoadsidePayment(),
     this.cancelReason,
+    this.expired = false,
+    this.openSince,
+    this.expiresAt,
     this.branches = const [],
     this.history = const [],
     this.actions = const RoadsideActions(),
@@ -251,6 +256,19 @@ class RoadsideRequest {
   final RoadsidePayment payment;
   final String? cancelReason;
 
+  /// Closed because no shop accepted in time (not cancelled by the customer).
+  final bool expired;
+
+  /// While open: since when it has waited for a shop, and when it closes if none accepts.
+  final DateTime? openSince;
+  final DateTime? expiresAt;
+
+  String get statusLabel => expired ? 'No shop accepted' : status.label;
+
+  /// Open and waiting for [after] or longer.
+  bool waitedLong({Duration after = const Duration(minutes: 10), DateTime? now}) =>
+      status == RoadsideStatus.open && openSince != null && (now ?? DateTime.now()).difference(openSince!) >= after;
+
   /// Shop owner: their branches that can take this open request, nearest first.
   final List<RoadsideBranch> branches;
   final List<RoadsideUpdate> history;
@@ -280,6 +298,9 @@ class RoadsideRequest {
       workNote: json['work_note'] as String?,
       payment: RoadsidePayment.fromJson(json['payment'] as Map<String, dynamic>? ?? const {}),
       cancelReason: json['cancel_reason'] as String?,
+      expired: json['expired'] as bool? ?? false,
+      openSince: _time(json['open_since']),
+      expiresAt: _time(json['expires_at']),
       branches: (json['branches'] as List? ?? const [])
           .map((b) => RoadsideBranch.fromJson(b as Map<String, dynamic>))
           .toList(),
