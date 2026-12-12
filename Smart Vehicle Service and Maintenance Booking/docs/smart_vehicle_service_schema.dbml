@@ -1,13 +1,17 @@
 Project smart_vehicle_service {
   database_type: 'MySQL'
   Note: '''
-  Core MVP schema for customer, garage, booking, inspection, quotation, repair, payment and service history workflows.
+  Schema of the customer-shop marketplace: accounts and vehicles, garages with branches and services,
+  booking, inspection, quotation, repair, invoices and payments, reviews, service history and reminders,
+  inventory and the shop (product photos), chat, shop orders, roadside help and service requests.
 
-  IMPLEMENTED (matches backend/sql/schema.sql): users, vehicles, garages, services, garage_services,
-  bookings, booking_status_history, audit_logs, inspections, inspection_findings, quotations,
-  quotation_items, garage_mechanics, mechanic_assignments, repair_updates, invoices, invoice_items,
-  payments, reviews, service_history, maintenance_reminders, inventory_parts, inventory_transactions,
-  product_photos.
+  All 33 tables are implemented and match backend/sql/schema.sql (plus the columns db.js adds to older
+  databases): users, vehicles, garages, services, garage_services, service_requests, garage_mechanics,
+  bookings, booking_status_history, inspections, inspection_findings, quotations, quotation_items,
+  mechanic_assignments, repair_updates, invoices, invoice_items, payments, reviews, service_history,
+  maintenance_reminders, inventory_parts, inventory_transactions, product_photos, conversations,
+  chat_messages, orders, order_items, order_status_history, roadside_requests, roadside_declines,
+  roadside_history, audit_logs.
   '''
 }
 
@@ -501,7 +505,7 @@ Table payments {
 
 // Relationships of the implemented tables (with the ON DELETE rules used in MySQL)
 Ref fk_vehicles_owner: vehicles.owner_user_id > users.id [delete: cascade]
-Ref fk_garages_owner: garages.owner_user_id - users.id [delete: cascade]
+Ref fk_garages_owner: garages.owner_user_id > users.id [delete: cascade] // one owner, many branches
 Ref fk_garages_verified_by: garages.verified_by > users.id [delete: set null]
 Ref fk_gs_garage: garage_services.garage_id > garages.id [delete: cascade]
 Ref fk_gs_service: garage_services.service_id > services.id

@@ -1,0 +1,956 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="5800" viewBox="0 0 1760 5800">
+<style>
+text{font-family:Inter,Roboto,Arial,sans-serif;fill:#17312f}.muted{fill:#71817d}.white{fill:#fff}.greenText{fill:#147765}.tiny{font-size:11px}.small{font-size:13px}.body{font-size:15px}.strong{font-size:17px;font-weight:700}.heading{font-size:22px;font-weight:700}.boardTitle{font-size:29px;font-weight:700}.eyebrow{font-size:10px;font-weight:700;letter-spacing:1.15px}.phone{fill:#f7faf8;stroke:#dce6e1;stroke-width:1.5}.card{fill:#fff;stroke:#e3ebe7;stroke-width:1}.mint{fill:#e8f4ef}.green{fill:#1d7765}.deep{fill:#173c37}.glass{fill:#ffffff;fill-opacity:.78;stroke:#ffffff;stroke-opacity:.96;stroke-width:1.5;filter:drop-shadow(0 8px 16px #163a3020)}.glassGreen{fill:#173c37;fill-opacity:.88;stroke:#d2eee2;stroke-opacity:.7;stroke-width:1.2;filter:drop-shadow(0 8px 16px #163a3020)}.shadow{filter:drop-shadow(0 5px 11px #183d3410)}
+</style><rect width="1760" height="5800" fill="#f3f7f5"/>
+<text x="70" y="68" class="eyebrow greenText">SMART VEHICLE SERVICE · MOBILE APP</text>
+<text x="70" y="112" class="boardTitle">Vehicle care &amp; parts marketplace</text>
+<text x="70" y="143" class="small muted">Glass-inspired mobile UI · trustworthy buyer journeys and practical seller operations</text>
+<g id="screen-1"><text x="70" y="170" class="eyebrow greenText">01 HOME</text>
+<rect x="70" y="190" width="390" height="844" rx="25" class="phone"/>
+<circle cx="370" cy="312" r="80" fill="#d9eee5" opacity=".35"/><circle cx="154" cy="660" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="94" y="215" class="tiny" text-anchor="start">9:41</text>
+<text x="436" y="215" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<circle cx="113" cy="259" r="18" fill="#1d7765"/>
+<text x="113" y="264" class="tiny white" text-anchor="middle">SV</text>
+<text x="142" y="256" class="strong" text-anchor="start">Good morning, Alex</text>
+<text x="142" y="276" class="tiny muted" text-anchor="start">Ready for a smoother ride?</text>
+<circle cx="420" cy="259" r="19" fill="#fff" stroke="#e3ebe7"/>
+<text x="420" y="264" class="small muted" text-anchor="middle">♧</text>
+<rect x="90" y="308" width="350" height="140" rx="18" class="glassGreen"/>
+<text x="112" y="337" class="eyebrow white" text-anchor="start">MY VEHICLE</text>
+<text x="112" y="370" class="heading white" text-anchor="start">Toyota Corolla</text>
+<text x="112" y="393" class="tiny white" text-anchor="start">2020  ·  DHAKA-GA-1234</text>
+<path d="M112 411h306" fill="none" stroke="#42645d" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="112" y="441" class="body white" text-anchor="start">42,650 km</text>
+<text x="417" y="441" class="small white" text-anchor="end">View details  →</text>
+<rect x="90" y="459" width="350" height="36" rx="12" class="glass"/>
+<text x="110" y="482" class="tiny greenText" text-anchor="start">Breakdown?  Request roadside help</text>
+<text x="418" y="482" class="body greenText" text-anchor="end">→</text>
+<text x="94" y="506" class="strong" text-anchor="start">Quick services</text>
+<text x="436" y="506" class="small greenText" text-anchor="end">See all  →</text>
+<rect x="90" y="524" width="78" height="78" rx="15" class="card"/>
+<rect x="108" y="534" width="42" height="42" rx="12" class="mint"/>
+<text x="129" y="561" class="strong greenText" text-anchor="middle">◉</text>
+<text x="129" y="592" class="tiny" text-anchor="middle">Oil change</text>
+<rect x="178" y="524" width="78" height="78" rx="15" class="card"/>
+<rect x="196" y="534" width="42" height="42" rx="12" class="mint"/>
+<text x="217" y="561" class="strong greenText" text-anchor="middle">⚒</text>
+<text x="217" y="592" class="tiny" text-anchor="middle">Repair</text>
+<rect x="266" y="524" width="78" height="78" rx="15" class="card"/>
+<rect x="284" y="534" width="42" height="42" rx="12" class="mint"/>
+<text x="305" y="561" class="strong greenText" text-anchor="middle">✥</text>
+<text x="305" y="592" class="tiny" text-anchor="middle">Tires</text>
+<rect x="354" y="524" width="78" height="78" rx="15" class="card"/>
+<rect x="372" y="534" width="42" height="42" rx="12" class="mint"/>
+<text x="393" y="561" class="strong greenText" text-anchor="middle">✦</text>
+<text x="393" y="592" class="tiny" text-anchor="middle">Wash</text>
+<text x="94" y="640" class="strong" text-anchor="start">Next appointment</text>
+<text x="436" y="640" class="small greenText" text-anchor="end">View all</text>
+<rect x="90" y="656" width="350" height="86" rx="14" class="card"/>
+<rect x="102" y="670" width="50" height="55" rx="12" class="mint"/>
+<text x="127" y="693" class="strong greenText" text-anchor="middle">14</text>
+<text x="127" y="714" class="tiny greenText" text-anchor="middle">NOV</text>
+<text x="164" y="685" class="body" text-anchor="start">Oil &amp; filter service</text>
+<text x="164" y="709" class="tiny muted" text-anchor="start">Greenline Auto Care · 10:30 AM</text>
+<text x="164" y="729" class="eyebrow greenText" text-anchor="start">CONFIRMED</text>
+<text x="94" y="780" class="strong" text-anchor="start">Recommended nearby</text>
+<text x="436" y="780" class="small greenText" text-anchor="end">Explore</text>
+<rect x="90" y="797" width="350" height="112" rx="14" class="card"/>
+<rect x="102" y="811" width="60" height="60" rx="12" class="mint"/>
+<text x="132" y="847" class="tiny greenText" text-anchor="middle">GARAGE</text>
+<text x="174" y="832" class="body" text-anchor="start">Greenline Auto Care</text>
+<text x="174" y="854" class="tiny muted" text-anchor="start">General service · Dhanmondi</text>
+<text x="174" y="884" class="small greenText" text-anchor="start">৳1,200+</text>
+<text x="416" y="835" class="small" text-anchor="end">★ 4.9</text>
+<path d="M71 956h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="83" y="969" width="52" height="28" rx="14" class="mint"/>
+<text x="109" y="989" class="strong" text-anchor="middle" fill="#1d7765">⌂</text>
+<text x="109" y="1015" class="tiny" text-anchor="middle" fill="#1d7765">Home</text>
+<text x="187" y="989" class="strong" text-anchor="middle" fill="#71817d">⌖</text>
+<text x="187" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Garages</text>
+<text x="265" y="989" class="strong" text-anchor="middle" fill="#71817d">▣</text>
+<text x="265" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Shop</text>
+<text x="343" y="989" class="strong" text-anchor="middle" fill="#71817d">▤</text>
+<text x="343" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Bookings</text>
+<text x="421" y="989" class="strong" text-anchor="middle" fill="#71817d">▱</text>
+<text x="421" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Vehicles</text>
+</g>
+<g id="screen-2"><text x="490" y="170" class="eyebrow greenText">02 GARAGE DISCOVERY</text>
+<rect x="490" y="190" width="390" height="844" rx="25" class="phone"/>
+<circle cx="790" cy="312" r="80" fill="#d9eee5" opacity=".35"/><circle cx="574" cy="660" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="514" y="215" class="tiny" text-anchor="start">9:41</text>
+<text x="856" y="215" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="514" y="259" class="heading" text-anchor="start">Find a garage</text>
+<text x="514" y="284" class="small muted" text-anchor="start">Trusted service around you</text>
+<rect x="510" y="305" width="350" height="48" rx="13" class="glass"/>
+<text x="532" y="335" class="small muted" text-anchor="start">⌕  Search service or garage</text>
+<rect x="510" y="367" width="48" height="34" rx="17" class="mint"/>
+<text x="534.0" y="389" class="tiny greenText" text-anchor="middle">All</text>
+<rect x="566" y="367" width="94" height="34" rx="17" class="card"/>
+<text x="613.0" y="389" class="tiny muted" text-anchor="middle">Oil change</text>
+<rect x="668" y="367" width="75" height="34" rx="17" class="card"/>
+<text x="705.5" y="389" class="tiny muted" text-anchor="middle">Repair</text>
+<rect x="751" y="367" width="60" height="34" rx="17" class="card"/>
+<text x="781.0" y="389" class="tiny muted" text-anchor="middle">Tires</text>
+<rect x="510" y="419" width="350" height="175" rx="17" class="mint"/>
+<path d="M518 448l330 15" fill="none" stroke="#d1e2da" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M518 483l330 -15" fill="none" stroke="#d1e2da" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M518 518l330 15" fill="none" stroke="#d1e2da" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M518 553l330 -15" fill="none" stroke="#d1e2da" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="578" cy="490" r="10" fill="#1d7765"/>
+<circle cx="578" cy="490" r="3" fill="#fff"/>
+<circle cx="730" cy="532" r="10" fill="#1d7765"/>
+<circle cx="730" cy="532" r="3" fill="#fff"/>
+<circle cx="670" cy="468" r="10" fill="#1d7765"/>
+<circle cx="670" cy="468" r="3" fill="#fff"/>
+<text x="530" y="576" class="tiny greenText" text-anchor="start">Nearby garages</text>
+<text x="514" y="632" class="strong" text-anchor="start">3 garages nearby</text>
+<rect x="510" y="648" width="350" height="72" rx="14" class="card"/>
+<rect x="522" y="663" width="42" height="42" rx="12" class="mint"/>
+<text x="543" y="690" class="strong greenText" text-anchor="middle">✦</text>
+<text x="578" y="676" class="body" text-anchor="start">Greenline Auto Care</text>
+<text x="578" y="699" class="tiny muted" text-anchor="start">Verified · Dhanmondi · 1.2 km</text>
+<text x="844" y="679" class="small greenText" text-anchor="end">★ 4.9</text>
+<rect x="510" y="730" width="350" height="72" rx="14" class="card"/>
+<rect x="522" y="745" width="42" height="42" rx="12" class="mint"/>
+<text x="543" y="772" class="strong greenText" text-anchor="middle">✦</text>
+<text x="578" y="758" class="body" text-anchor="start">Metro Motor Works</text>
+<text x="578" y="781" class="tiny muted" text-anchor="start">Verified · Mohammadpur · 2.4 km</text>
+<text x="844" y="761" class="small greenText" text-anchor="end">★ 4.7</text>
+<rect x="510" y="812" width="350" height="72" rx="14" class="card"/>
+<rect x="522" y="827" width="42" height="42" rx="12" class="mint"/>
+<text x="543" y="854" class="strong greenText" text-anchor="middle">✦</text>
+<text x="578" y="840" class="body" text-anchor="start">City Wheel Service</text>
+<text x="578" y="863" class="tiny muted" text-anchor="start">Tires · Kalabagan · 3.1 km</text>
+<text x="844" y="843" class="small greenText" text-anchor="end">★ 4.6</text>
+<path d="M491 956h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="529" y="989" class="strong" text-anchor="middle" fill="#71817d">⌂</text>
+<text x="529" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Home</text>
+<rect x="581" y="969" width="52" height="28" rx="14" class="mint"/>
+<text x="607" y="989" class="strong" text-anchor="middle" fill="#1d7765">⌖</text>
+<text x="607" y="1015" class="tiny" text-anchor="middle" fill="#1d7765">Garages</text>
+<text x="685" y="989" class="strong" text-anchor="middle" fill="#71817d">▣</text>
+<text x="685" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Shop</text>
+<text x="763" y="989" class="strong" text-anchor="middle" fill="#71817d">▤</text>
+<text x="763" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Bookings</text>
+<text x="841" y="989" class="strong" text-anchor="middle" fill="#71817d">▱</text>
+<text x="841" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Vehicles</text>
+</g>
+<g id="screen-3"><text x="910" y="170" class="eyebrow greenText">03 BOOKINGS</text>
+<rect x="910" y="190" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1210" cy="312" r="80" fill="#d9eee5" opacity=".35"/><circle cx="994" cy="660" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="934" y="215" class="tiny" text-anchor="start">9:41</text>
+<text x="1276" y="215" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="934" y="259" class="heading" text-anchor="start">My bookings</text>
+<text x="934" y="284" class="small muted" text-anchor="start">Track your vehicle service</text>
+<rect x="930" y="305" width="98" height="36" rx="18" class="mint"/>
+<text x="979.0" y="328" class="small greenText" text-anchor="middle">Upcoming</text>
+<rect x="1038" y="305" width="64" height="36" rx="18" class="card"/>
+<text x="1070.0" y="328" class="small muted" text-anchor="middle">Past</text>
+<text x="934" y="380" class="eyebrow muted" text-anchor="start">UPCOMING</text>
+<rect x="930" y="398" width="350" height="163" rx="15" class="card"/>
+<text x="948" y="431" class="strong" text-anchor="start">Oil &amp; filter service</text>
+<text x="948" y="456" class="small muted" text-anchor="start">Greenline Auto Care</text>
+<text x="948" y="481" class="tiny muted" text-anchor="start">14 Nov · 10:30 AM · Dhanmondi</text>
+<rect x="948" y="500" width="100" height="30" rx="15" class="mint"/>
+<text x="998" y="520" class="tiny greenText" text-anchor="middle">CONFIRMED</text>
+<text x="1258" y="528" class="small greenText" text-anchor="end">Details  →</text>
+<text x="934" y="604" class="eyebrow muted" text-anchor="start">PAST BOOKINGS</text>
+<rect x="930" y="620" width="350" height="72" rx="14" class="card"/>
+<rect x="942" y="635" width="42" height="42" rx="12" class="mint"/>
+<text x="963" y="662" class="strong greenText" text-anchor="middle">✦</text>
+<text x="998" y="648" class="body" text-anchor="start">Brake inspection</text>
+<text x="998" y="671" class="tiny muted" text-anchor="start">Metro Motor Works · 02 Oct</text>
+<text x="1264" y="651" class="small greenText" text-anchor="end">Done</text>
+<rect x="930" y="702" width="350" height="72" rx="14" class="card"/>
+<rect x="942" y="717" width="42" height="42" rx="12" class="mint"/>
+<text x="963" y="744" class="strong greenText" text-anchor="middle">✦</text>
+<text x="998" y="730" class="body" text-anchor="start">Wheel alignment</text>
+<text x="998" y="753" class="tiny muted" text-anchor="start">City Wheel Service · 11 Aug</text>
+<text x="1264" y="733" class="small greenText" text-anchor="end">Done</text>
+<rect x="930" y="784" width="350" height="72" rx="14" class="card"/>
+<rect x="942" y="799" width="42" height="42" rx="12" class="mint"/>
+<text x="963" y="826" class="strong greenText" text-anchor="middle">✦</text>
+<text x="998" y="812" class="body" text-anchor="start">Engine oil change</text>
+<text x="998" y="835" class="tiny muted" text-anchor="start">Greenline Auto Care · 18 Jun</text>
+<text x="1264" y="815" class="small greenText" text-anchor="end">Done</text>
+<rect x="934" y="884" width="342" height="50" rx="13" class="green"/>
+<text x="1105.0" y="916" class="body white" text-anchor="middle">＋  Book a service</text>
+<path d="M911 956h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="949" y="989" class="strong" text-anchor="middle" fill="#71817d">⌂</text>
+<text x="949" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Home</text>
+<text x="1027" y="989" class="strong" text-anchor="middle" fill="#71817d">⌖</text>
+<text x="1027" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Garages</text>
+<text x="1105" y="989" class="strong" text-anchor="middle" fill="#71817d">▣</text>
+<text x="1105" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Shop</text>
+<rect x="1157" y="969" width="52" height="28" rx="14" class="mint"/>
+<text x="1183" y="989" class="strong" text-anchor="middle" fill="#1d7765">▤</text>
+<text x="1183" y="1015" class="tiny" text-anchor="middle" fill="#1d7765">Bookings</text>
+<text x="1261" y="989" class="strong" text-anchor="middle" fill="#71817d">▱</text>
+<text x="1261" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Vehicles</text>
+</g>
+<g id="screen-4"><text x="1330" y="170" class="eyebrow greenText">04 MY VEHICLES</text>
+<rect x="1330" y="190" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1630" cy="312" r="80" fill="#d9eee5" opacity=".35"/><circle cx="1414" cy="660" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="1354" y="215" class="tiny" text-anchor="start">9:41</text>
+<text x="1696" y="215" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="1354" y="259" class="heading" text-anchor="start">My vehicles</text>
+<text x="1354" y="284" class="small muted" text-anchor="start">Your maintenance, all in one place</text>
+<rect x="1350" y="314" width="350" height="236" rx="18" class="deep"/>
+<text x="1372" y="344" class="eyebrow white" text-anchor="start">PRIMARY VEHICLE</text>
+<rect x="1372" y="362" width="306" height="90" rx="14" fill="#2d554e"/>
+<text x="1525" y="415" class="heading white" text-anchor="middle">TOYOTA</text>
+<text x="1372" y="484" class="strong white" text-anchor="start">Toyota Corolla</text>
+<text x="1372" y="509" class="tiny white" text-anchor="start">2020 · Sedan · GA-1234</text>
+<text x="1372" y="535" class="small white" text-anchor="start">42,650 km</text>
+<rect x="1350" y="566" width="350" height="54" rx="13" class="card"/>
+<text x="1372" y="600" class="body greenText" text-anchor="start">＋ Add another vehicle</text>
+<text x="1354" y="666" class="strong" text-anchor="start">Service history</text>
+<text x="1696" y="666" class="small greenText" text-anchor="end">View all</text>
+<rect x="1350" y="682" width="350" height="72" rx="14" class="card"/>
+<rect x="1362" y="697" width="42" height="42" rx="12" class="mint"/>
+<text x="1383" y="724" class="strong greenText" text-anchor="middle">✦</text>
+<text x="1418" y="710" class="body" text-anchor="start">Oil &amp; filter service</text>
+<text x="1418" y="733" class="tiny muted" text-anchor="start">Greenline Auto Care · 12 Sep</text>
+<text x="1684" y="713" class="small greenText" text-anchor="end">Done</text>
+<rect x="1350" y="764" width="350" height="72" rx="14" class="card"/>
+<rect x="1362" y="779" width="42" height="42" rx="12" class="mint"/>
+<text x="1383" y="806" class="strong greenText" text-anchor="middle">✦</text>
+<text x="1418" y="792" class="body" text-anchor="start">Brake inspection</text>
+<text x="1418" y="815" class="tiny muted" text-anchor="start">Metro Motor Works · 02 Oct</text>
+<text x="1684" y="795" class="small greenText" text-anchor="end">Done</text>
+<rect x="1350" y="860" width="350" height="52" rx="13" class="mint"/>
+<text x="1372" y="892" class="tiny greenText" text-anchor="start">Next reminder: Oil change at 47,000 km</text>
+<path d="M1331 956h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1369" y="989" class="strong" text-anchor="middle" fill="#71817d">⌂</text>
+<text x="1369" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Home</text>
+<text x="1447" y="989" class="strong" text-anchor="middle" fill="#71817d">⌖</text>
+<text x="1447" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Garages</text>
+<text x="1525" y="989" class="strong" text-anchor="middle" fill="#71817d">▣</text>
+<text x="1525" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Shop</text>
+<text x="1603" y="989" class="strong" text-anchor="middle" fill="#71817d">▤</text>
+<text x="1603" y="1015" class="tiny" text-anchor="middle" fill="#71817d">Bookings</text>
+<rect x="1655" y="969" width="52" height="28" rx="14" class="mint"/>
+<text x="1681" y="989" class="strong" text-anchor="middle" fill="#1d7765">▱</text>
+<text x="1681" y="1015" class="tiny" text-anchor="middle" fill="#1d7765">Vehicles</text>
+</g>
+<g id="screen-5"><text x="70" y="1090" class="eyebrow greenText">05 SIGN IN</text>
+<rect x="70" y="1110" width="390" height="844" rx="25" class="phone"/>
+<circle cx="370" cy="1232" r="80" fill="#d9eee5" opacity=".35"/><circle cx="154" cy="1580" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="94" y="1135" class="tiny" text-anchor="start">9:41</text>
+<text x="436" y="1135" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<circle cx="265" cy="1272" r="34" fill="#1d7765"/>
+<text x="265" y="1278" class="strong white" text-anchor="middle">SV</text>
+<text x="265" y="1336" class="heading" text-anchor="middle">Welcome back</text>
+<text x="265" y="1364" class="small muted" text-anchor="middle">Sign in to continue your service journey</text>
+<text x="94" y="1425" class="small muted" text-anchor="start">Email or phone</text>
+<rect x="94" y="1438" width="342" height="48" rx="11" class="card"/>
+<text x="109" y="1469" class="small " text-anchor="start">alex@example.com</text>
+<text x="94" y="1509" class="small muted" text-anchor="start">Password</text>
+<rect x="94" y="1522" width="342" height="48" rx="11" class="card"/>
+<text x="109" y="1553" class="small " text-anchor="start">••••••••</text>
+<text x="436" y="1590" class="small greenText" text-anchor="end">Forgot password?</text>
+<rect x="94" y="1623" width="342" height="50" rx="13" class="green"/>
+<text x="265.0" y="1655" class="body white" text-anchor="middle">Sign in</text>
+<text x="265" y="1718" class="small muted" text-anchor="middle">New to Smart Vehicle Service?</text>
+<text x="265" y="1746" class="small greenText" text-anchor="middle">Create an account</text>
+<text x="265" y="1835" class="tiny muted" text-anchor="middle">By continuing, you agree to our Terms &amp; Privacy Policy</text>
+</g>
+<g id="screen-6"><text x="490" y="1090" class="eyebrow greenText">06 CREATE ACCOUNT</text>
+<rect x="490" y="1110" width="390" height="844" rx="25" class="phone"/>
+<circle cx="790" cy="1232" r="80" fill="#d9eee5" opacity=".35"/><circle cx="574" cy="1580" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="514" y="1135" class="tiny" text-anchor="start">9:41</text>
+<text x="856" y="1135" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="514" y="1179" class="heading" text-anchor="start">Create account</text>
+<text x="514" y="1204" class="small muted" text-anchor="start">Start managing vehicle care</text>
+<text x="514" y="1238" class="small muted" text-anchor="start">Full name</text>
+<rect x="514" y="1251" width="342" height="48" rx="11" class="card"/>
+<text x="529" y="1282" class="small " text-anchor="start">Alex Morgan</text>
+<text x="514" y="1320" class="small muted" text-anchor="start">Email</text>
+<rect x="514" y="1333" width="342" height="48" rx="11" class="card"/>
+<text x="529" y="1364" class="small " text-anchor="start">alex@example.com</text>
+<text x="514" y="1402" class="small muted" text-anchor="start">Phone number</text>
+<rect x="514" y="1415" width="342" height="48" rx="11" class="card"/>
+<text x="529" y="1446" class="small " text-anchor="start">01XXXXXXXXX</text>
+<text x="514" y="1484" class="small muted" text-anchor="start">Password</text>
+<rect x="514" y="1497" width="342" height="48" rx="11" class="card"/>
+<text x="529" y="1528" class="small " text-anchor="start">Create a password</text>
+<rect x="514" y="1584" width="18" height="18" rx="5" class="card"/>
+<text x="543" y="1599" class="small muted" text-anchor="start">I agree to the Terms and Privacy Policy</text>
+<rect x="514" y="1643" width="342" height="50" rx="13" class="green"/>
+<text x="685.0" y="1675" class="body white" text-anchor="middle">Create account</text>
+<text x="685" y="1737" class="small greenText" text-anchor="middle">Already have an account?  Sign in</text>
+<text x="685" y="1825" class="tiny muted" text-anchor="middle">Your information is protected</text>
+</g>
+<g id="screen-7"><text x="910" y="1090" class="eyebrow greenText">07 GARAGE PROFILE</text>
+<rect x="910" y="1110" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1210" cy="1232" r="80" fill="#d9eee5" opacity=".35"/><circle cx="994" cy="1580" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="934" y="1135" class="tiny" text-anchor="start">9:41</text>
+<text x="1276" y="1135" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="934" y="1179" class="heading" text-anchor="start">Garage details</text>
+<rect x="930" y="1211" width="350" height="164" rx="18" class="mint"/>
+<text x="1105" y="1306" class="heading greenText" text-anchor="middle">GREENLINE</text>
+<text x="1105" y="1332" class="small greenText" text-anchor="middle">AUTO CARE</text>
+<text x="934" y="1413" class="heading" text-anchor="start">Greenline Auto Care</text>
+<text x="934" y="1440" class="small muted" text-anchor="start">Verified garage · Dhanmondi</text>
+<text x="934" y="1471" class="small greenText" text-anchor="start">★ 4.9  ·  128 reviews     ·     1.2 km</text>
+<text x="934" y="1521" class="strong" text-anchor="start">Services</text>
+<rect x="930" y="1535" width="350" height="72" rx="14" class="card"/>
+<rect x="942" y="1550" width="42" height="42" rx="12" class="mint"/>
+<text x="963" y="1577" class="strong greenText" text-anchor="middle">✦</text>
+<text x="998" y="1563" class="body" text-anchor="start">General service</text>
+<text x="998" y="1586" class="tiny muted" text-anchor="start">60 min · available today</text>
+<text x="1264" y="1566" class="small greenText" text-anchor="end">৳1,200+</text>
+<rect x="930" y="1617" width="350" height="72" rx="14" class="card"/>
+<rect x="942" y="1632" width="42" height="42" rx="12" class="mint"/>
+<text x="963" y="1659" class="strong greenText" text-anchor="middle">✦</text>
+<text x="998" y="1645" class="body" text-anchor="start">Oil &amp; filter change</text>
+<text x="998" y="1668" class="tiny muted" text-anchor="start">45 min · available today</text>
+<text x="1264" y="1648" class="small greenText" text-anchor="end">৳2,500+</text>
+<rect x="930" y="1699" width="350" height="72" rx="14" class="card"/>
+<rect x="942" y="1714" width="42" height="42" rx="12" class="mint"/>
+<text x="963" y="1741" class="strong greenText" text-anchor="middle">✦</text>
+<text x="998" y="1727" class="body" text-anchor="start">Brake inspection</text>
+<text x="998" y="1750" class="tiny muted" text-anchor="start">30 min · available today</text>
+<text x="1264" y="1730" class="small greenText" text-anchor="end">৳1,000+</text>
+<rect x="934" y="1802" width="342" height="50" rx="13" class="green"/>
+<text x="1105.0" y="1834" class="body white" text-anchor="middle">Choose a service</text>
+</g>
+<g id="screen-8"><text x="1330" y="1090" class="eyebrow greenText">08 BOOKING REQUEST</text>
+<rect x="1330" y="1110" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1630" cy="1232" r="80" fill="#d9eee5" opacity=".35"/><circle cx="1414" cy="1580" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="1354" y="1135" class="tiny" text-anchor="start">9:41</text>
+<text x="1696" y="1135" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="1354" y="1179" class="heading" text-anchor="start">‹</text>
+<text x="1384" y="1179" class="heading" text-anchor="start">Request a service</text>
+<text x="1354" y="1204" class="small muted" text-anchor="start">Greenline Auto Care</text>
+<text x="1354" y="1236" class="small muted" text-anchor="start">Service</text>
+<rect x="1354" y="1249" width="342" height="48" rx="11" class="card"/>
+<text x="1369" y="1280" class="small " text-anchor="start">Oil &amp; filter change · ৳2,500</text>
+<text x="1354" y="1319" class="small muted" text-anchor="start">Vehicle</text>
+<rect x="1354" y="1332" width="342" height="48" rx="11" class="card"/>
+<text x="1369" y="1363" class="small " text-anchor="start">Toyota Corolla · GA 1234</text>
+<text x="1354" y="1402" class="small muted" text-anchor="start">Preferred date</text>
+<rect x="1354" y="1415" width="342" height="48" rx="11" class="card"/>
+<text x="1369" y="1446" class="small " text-anchor="start">Choose a date</text>
+<text x="1354" y="1485" class="small muted" text-anchor="start">Preferred time</text>
+<rect x="1354" y="1498" width="342" height="48" rx="11" class="card"/>
+<text x="1369" y="1529" class="small " text-anchor="start">Choose a time</text>
+<text x="1354" y="1576" class="small muted" text-anchor="start">Describe the issue</text>
+<rect x="1354" y="1591" width="342" height="104" rx="12" class="card"/>
+<text x="1369" y="1622" class="small muted" text-anchor="start">Add notes for the garage</text>
+<text x="1369" y="1660" class="tiny muted" text-anchor="start">Optional details or symptoms…</text>
+<rect x="1354" y="1718" width="18" height="18" rx="5" class="card"/>
+<text x="1383" y="1733" class="small muted" text-anchor="start">I agree to the booking terms</text>
+<rect x="1354" y="1784" width="342" height="50" rx="13" class="green"/>
+<text x="1525.0" y="1816" class="body white" text-anchor="middle">Review booking request</text>
+</g>
+<g id="screen-9"><text x="70" y="2010" class="eyebrow greenText">09 BOOKING DETAILS</text>
+<rect x="70" y="2030" width="390" height="844" rx="25" class="phone"/>
+<circle cx="370" cy="2152" r="80" fill="#d9eee5" opacity=".35"/><circle cx="154" cy="2500" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="94" y="2055" class="tiny" text-anchor="start">9:41</text>
+<text x="436" y="2055" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="94" y="2099" class="heading" text-anchor="start">‹</text>
+<text x="124" y="2099" class="heading" text-anchor="start">Booking details</text>
+<text x="94" y="2124" class="small muted" text-anchor="start">SVS-2026-0142</text>
+<rect x="90" y="2142" width="350" height="134" rx="15" class="card"/>
+<text x="110" y="2177" class="strong" text-anchor="start">Oil &amp; filter service</text>
+<text x="110" y="2203" class="small muted" text-anchor="start">Greenline Auto Care</text>
+<text x="110" y="2232" class="small muted" text-anchor="start">14 Nov · 10:30 AM</text>
+<rect x="110" y="2244" width="104" height="24" rx="12" class="mint"/>
+<text x="162" y="2261" class="tiny greenText" text-anchor="middle">CONFIRMED</text>
+<text x="94" y="2316" class="strong" text-anchor="start">Service progress</text>
+<circle cx="109" cy="2356" r="10" fill="#1d7765"/>
+<text x="138" y="2361" class="body" text-anchor="start">Request received</text>
+<path d="M109 2368v33" fill="none" stroke="#c9ddd5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="109" cy="2414" r="10" fill="#1d7765"/>
+<text x="138" y="2419" class="body" text-anchor="start">Garage confirmed</text>
+<path d="M109 2426v33" fill="none" stroke="#c9ddd5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="109" cy="2472" r="10" fill="#e8f4ef"/>
+<text x="138" y="2477" class="small muted" text-anchor="start">Vehicle checked in</text>
+<path d="M109 2484v33" fill="none" stroke="#c9ddd5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="109" cy="2530" r="10" fill="#e8f4ef"/>
+<text x="138" y="2535" class="small muted" text-anchor="start">Inspection</text>
+<path d="M109 2542v33" fill="none" stroke="#c9ddd5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="109" cy="2588" r="10" fill="#e8f4ef"/>
+<text x="138" y="2593" class="small muted" text-anchor="start">Repair</text>
+<path d="M109 2600v33" fill="none" stroke="#c9ddd5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="109" cy="2646" r="10" fill="#e8f4ef"/>
+<text x="138" y="2651" class="small muted" text-anchor="start">Completed</text>
+<rect x="90" y="2720" width="350" height="50" rx="13" class="card"/>
+<text x="265" y="2752" class="body greenText" text-anchor="middle">Contact garage</text>
+</g>
+<g id="screen-10"><text x="490" y="2010" class="eyebrow greenText">10 REVIEW QUOTATION</text>
+<rect x="490" y="2030" width="390" height="844" rx="25" class="phone"/>
+<circle cx="790" cy="2152" r="80" fill="#d9eee5" opacity=".35"/><circle cx="574" cy="2500" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="514" y="2055" class="tiny" text-anchor="start">9:41</text>
+<text x="856" y="2055" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="514" y="2099" class="heading" text-anchor="start">‹</text>
+<text x="544" y="2099" class="heading" text-anchor="start">Review quotation</text>
+<text x="514" y="2124" class="small muted" text-anchor="start">Quote QT-2408 · version 1</text>
+<rect x="510" y="2142" width="350" height="110" rx="15" class="mint"/>
+<text x="530" y="2175" class="strong" text-anchor="start">Inspection summary</text>
+<text x="530" y="2203" class="small" text-anchor="start">Front brake pads worn. Replacement advised.</text>
+<text x="530" y="2229" class="tiny muted" text-anchor="start">Prepared by M. Hasan</text>
+<text x="514" y="2299" class="eyebrow muted" text-anchor="start">ESTIMATE DETAILS</text>
+<text x="518" y="2344" class="body" text-anchor="start">Front brake pads</text>
+<text x="850" y="2344" class="body" text-anchor="end">৳4,200</text>
+<path d="M514 2361h342" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="518" y="2398" class="body" text-anchor="start">Labour</text>
+<text x="850" y="2398" class="body" text-anchor="end">৳800</text>
+<path d="M514 2415h342" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="518" y="2452" class="body" text-anchor="start">Tax</text>
+<text x="850" y="2452" class="body" text-anchor="end">৳250</text>
+<path d="M514 2469h342" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="518" y="2535" class="strong" text-anchor="start">Total</text>
+<text x="850" y="2535" class="heading greenText" text-anchor="end">৳5,250</text>
+<text x="518" y="2575" class="small muted" text-anchor="start">Estimated completion · 1.5 hours</text>
+<text x="518" y="2613" class="tiny muted" text-anchor="start">Approving confirms you accept the work and price.</text>
+<rect x="514" y="2642" width="342" height="50" rx="13" class="green"/>
+<text x="685.0" y="2674" class="body white" text-anchor="middle">Approve quotation</text>
+<rect x="514" y="2706" width="342" height="48" rx="13" class="card"/>
+<text x="685" y="2737" class="body greenText" text-anchor="middle">Request changes</text>
+</g>
+<g id="screen-11"><text x="910" y="2010" class="eyebrow greenText">11 INVOICE &amp; PAYMENT</text>
+<rect x="910" y="2030" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1210" cy="2152" r="80" fill="#d9eee5" opacity=".35"/><circle cx="994" cy="2500" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="934" y="2055" class="tiny" text-anchor="start">9:41</text>
+<text x="1276" y="2055" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="934" y="2099" class="heading" text-anchor="start">‹</text>
+<text x="964" y="2099" class="heading" text-anchor="start">Invoice &amp; payment</text>
+<text x="934" y="2124" class="small muted" text-anchor="start">INV-2026-0081</text>
+<rect x="930" y="2142" width="350" height="112" rx="15" class="deep"/>
+<text x="950" y="2176" class="eyebrow white" text-anchor="start">TOTAL DUE</text>
+<text x="950" y="2224" class="heading white" text-anchor="start">৳5,250</text>
+<text x="1260" y="2224" class="tiny white" text-anchor="end">Service complete</text>
+<text x="934" y="2290" class="strong" text-anchor="start">Invoice items</text>
+<rect x="930" y="2310" width="350" height="62" rx="12" class="card"/>
+<text x="948" y="2336" class="body" text-anchor="start">Front brake pads</text>
+<text x="948" y="2358" class="tiny muted" text-anchor="start">Parts · Qty 1</text>
+<text x="1260" y="2347" class="body" text-anchor="end">৳4,200</text>
+<rect x="930" y="2384" width="350" height="62" rx="12" class="card"/>
+<text x="948" y="2410" class="body" text-anchor="start">Labour</text>
+<text x="948" y="2432" class="tiny muted" text-anchor="start">Service charge</text>
+<text x="1260" y="2421" class="body" text-anchor="end">৳800</text>
+<rect x="930" y="2458" width="350" height="62" rx="12" class="card"/>
+<text x="948" y="2484" class="body" text-anchor="start">Tax</text>
+<text x="948" y="2506" class="tiny muted" text-anchor="start">VAT</text>
+<text x="1260" y="2495" class="body" text-anchor="end">৳250</text>
+<text x="934" y="2557" class="strong" text-anchor="start">Payment method</text>
+<rect x="934" y="2574" width="342" height="38" rx="10" class="mint"/>
+<circle cx="954" cy="2593" r="8" fill="#1d7765" stroke="#1d7765"/>
+<text x="975" y="2598" class="small" text-anchor="start">Mobile banking</text>
+<rect x="934" y="2619" width="342" height="38" rx="10" class="card"/>
+<circle cx="954" cy="2638" r="8" fill="#fff" stroke="#1d7765"/>
+<text x="975" y="2643" class="small" text-anchor="start">Card</text>
+<rect x="934" y="2664" width="342" height="38" rx="10" class="card"/>
+<circle cx="954" cy="2683" r="8" fill="#fff" stroke="#1d7765"/>
+<text x="975" y="2688" class="small" text-anchor="start">Cash at garage</text>
+<rect x="934" y="2724" width="342" height="50" rx="13" class="green"/>
+<text x="1105.0" y="2756" class="body white" text-anchor="middle">Pay ৳5,250</text>
+</g>
+<g id="screen-12"><text x="1330" y="2010" class="eyebrow greenText">12 MAINTENANCE REMINDERS</text>
+<rect x="1330" y="2030" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1630" cy="2152" r="80" fill="#d9eee5" opacity=".35"/><circle cx="1414" cy="2500" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="1354" y="2055" class="tiny" text-anchor="start">9:41</text>
+<text x="1696" y="2055" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="1354" y="2099" class="heading" text-anchor="start">Reminders</text>
+<text x="1354" y="2124" class="small muted" text-anchor="start">Stay ahead of maintenance</text>
+<rect x="1350" y="2146" width="350" height="100" rx="15" class="deep"/>
+<text x="1370" y="2180" class="strong white" text-anchor="start">Toyota Corolla</text>
+<text x="1370" y="2206" class="small white" text-anchor="start">42,650 km  ·  2020</text>
+<text x="1370" y="2230" class="tiny white" text-anchor="start">Last service 12 Sep 2026</text>
+<text x="1354" y="2290" class="strong" text-anchor="start">Upcoming</text>
+<rect x="1350" y="2310" width="350" height="78" rx="14" class="card"/>
+<rect x="1364" y="2328" width="42" height="42" rx="12" class="mint"/>
+<text x="1385" y="2355" class="strong greenText" text-anchor="middle">◷</text>
+<text x="1420" y="2341" class="body" text-anchor="start">Oil change</text>
+<text x="1420" y="2365" class="tiny muted" text-anchor="start">Due at 47,000 km</text>
+<text x="1680" y="2342" class="tiny greenText" text-anchor="end">Soon</text>
+<rect x="1350" y="2402" width="350" height="78" rx="14" class="card"/>
+<rect x="1364" y="2420" width="42" height="42" rx="12" class="mint"/>
+<text x="1385" y="2447" class="strong greenText" text-anchor="middle">◷</text>
+<text x="1420" y="2433" class="body" text-anchor="start">Registration renewal</text>
+<text x="1420" y="2457" class="tiny muted" text-anchor="start">Due 30 Dec 2026</text>
+<text x="1680" y="2434" class="tiny greenText" text-anchor="end">Set</text>
+<rect x="1350" y="2494" width="350" height="78" rx="14" class="card"/>
+<rect x="1364" y="2512" width="42" height="42" rx="12" class="mint"/>
+<text x="1385" y="2539" class="strong greenText" text-anchor="middle">◷</text>
+<text x="1420" y="2525" class="body" text-anchor="start">Brake inspection</text>
+<text x="1420" y="2549" class="tiny muted" text-anchor="start">In about 3 months</text>
+<text x="1680" y="2526" class="tiny greenText" text-anchor="end">Planned</text>
+<text x="1354" y="2614" class="strong" text-anchor="start">Recent maintenance</text>
+<rect x="1350" y="2632" width="350" height="72" rx="14" class="card"/>
+<rect x="1362" y="2647" width="42" height="42" rx="12" class="mint"/>
+<text x="1383" y="2674" class="strong greenText" text-anchor="middle">✦</text>
+<text x="1418" y="2660" class="body" text-anchor="start">Oil &amp; filter service</text>
+<text x="1418" y="2683" class="tiny muted" text-anchor="start">Greenline Auto Care · 12 Sep</text>
+<text x="1684" y="2663" class="small greenText" text-anchor="end">Done</text>
+<rect x="1350" y="2724" width="350" height="48" rx="13" class="mint"/>
+<text x="1525" y="2755" class="body greenText" text-anchor="middle">＋  Add reminder</text>
+</g>
+<g id="screen-13"><text x="70" y="2930" class="eyebrow greenText">13 MAP &amp; SHOP LOCATIONS</text>
+<rect x="70" y="2950" width="390" height="844" rx="25" class="phone"/>
+<circle cx="370" cy="3072" r="80" fill="#d9eee5" opacity=".35"/><circle cx="154" cy="3420" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="94" y="2975" class="tiny" text-anchor="start">9:41</text>
+<text x="436" y="2975" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="94" y="3019" class="heading" text-anchor="start">‹</text>
+<text x="124" y="3019" class="heading" text-anchor="start">Map &amp; nearby shops</text>
+<text x="94" y="3044" class="small muted" text-anchor="start">Find verified garages near you</text>
+<rect x="86" y="3062" width="358" height="536" rx="18" fill="#e8f1ed"/>
+<path d="M90 3110 C182 3070,298 3160,442 3100" fill="none" stroke="#d0dfd8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 3178 C182 3140,298 3205,442 3162" fill="none" stroke="#d0dfd8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 3246 C182 3210,298 3250,442 3224" fill="none" stroke="#d0dfd8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 3314 C182 3280,298 3295,442 3286" fill="none" stroke="#d0dfd8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 3382 C182 3350,298 3340,442 3348" fill="none" stroke="#d0dfd8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 3450 C182 3420,298 3385,442 3410" fill="none" stroke="#d0dfd8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 3518 C182 3490,298 3430,442 3472" fill="none" stroke="#d0dfd8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M115 3075 C80 3210,200 3330,105 3585" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M185 3075 C160 3210,245 3330,177 3585" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M255 3075 C240 3210,290 3330,249 3585" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M325 3075 C320 3210,335 3330,321 3585" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M395 3075 C400 3210,380 3330,393 3585" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="150" cy="3098" r="16" fill="#1d7765"/>
+<text x="150" y="3103" class="body white" text-anchor="middle">•</text>
+<circle cx="320" cy="3156" r="16" fill="#1d7765"/>
+<text x="320" y="3161" class="body white" text-anchor="middle">•</text>
+<circle cx="240" cy="3291" r="16" fill="#1d7765"/>
+<text x="240" y="3296" class="body white" text-anchor="middle">•</text>
+<circle cx="364" cy="3364" r="16" fill="#1d7765"/>
+<text x="364" y="3369" class="body white" text-anchor="middle">•</text>
+<circle cx="270" cy="3250" r="11" fill="#ef9d4c"/>
+<circle cx="270" cy="3250" r="4" fill="#fff"/>
+<rect x="98" y="3075" width="316" height="48" rx="14" class="card"/>
+<text x="117" y="3105" class="small muted" text-anchor="start">⌕  Search area or service</text>
+<rect x="98" y="3497" width="334" height="82" rx="15" class="card"/>
+<text x="118" y="3527" class="body" text-anchor="start">Greenline Auto Care</text>
+<text x="118" y="3552" class="tiny muted" text-anchor="start">Verified · 1.2 km · Open now</text>
+<text x="411" y="3542" class="small greenText" text-anchor="end">4.9 ★</text>
+<circle cx="410" cy="3455" r="22" fill="#fff" stroke="#dce6e1"/>
+<text x="410" y="3461" class="strong greenText" text-anchor="middle">⌖</text>
+<path d="M71 3716h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="109" y="3749" class="strong" text-anchor="middle" fill="#71817d">⌂</text>
+<text x="109" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Home</text>
+<rect x="161" y="3729" width="52" height="28" rx="14" class="mint"/>
+<text x="187" y="3749" class="strong" text-anchor="middle" fill="#1d7765">⌖</text>
+<text x="187" y="3775" class="tiny" text-anchor="middle" fill="#1d7765">Garages</text>
+<text x="265" y="3749" class="strong" text-anchor="middle" fill="#71817d">▣</text>
+<text x="265" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Shop</text>
+<text x="343" y="3749" class="strong" text-anchor="middle" fill="#71817d">▤</text>
+<text x="343" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Bookings</text>
+<text x="421" y="3749" class="strong" text-anchor="middle" fill="#71817d">▱</text>
+<text x="421" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Vehicles</text>
+</g>
+<g id="screen-14"><text x="490" y="2930" class="eyebrow greenText">14 GARAGE DIRECTIONS</text>
+<rect x="490" y="2950" width="390" height="844" rx="25" class="phone"/>
+<circle cx="790" cy="3072" r="80" fill="#d9eee5" opacity=".35"/><circle cx="574" cy="3420" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="514" y="2975" class="tiny" text-anchor="start">9:41</text>
+<text x="856" y="2975" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="514" y="3019" class="heading" text-anchor="start">‹</text>
+<text x="544" y="3019" class="heading" text-anchor="start">Garage location</text>
+<text x="514" y="3044" class="small muted" text-anchor="start">Greenline Auto Care</text>
+<rect x="510" y="3063" width="350" height="278" rx="18" fill="#e8f1ed"/>
+<path d="M514 3095 C605 3065,740 3135,855 3100" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M514 3148 C605 3113,740 3170,855 3150" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M514 3201 C605 3161,740 3205,855 3200" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M514 3254 C605 3209,740 3240,855 3250" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M514 3307 C605 3257,740 3275,855 3300" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M555 3285 C628 3235,684 3266,768 3163" fill="none" stroke="#1d7765" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="555" cy="3285" r="10" fill="#ef9d4c"/>
+<circle cx="768" cy="3163" r="13" fill="#1d7765"/>
+<text x="768" y="3168" class="small white" text-anchor="middle">•</text>
+<text x="514" y="3380" class="heading" text-anchor="start">Greenline Auto Care</text>
+<text x="514" y="3410" class="small muted" text-anchor="start">House 21, Road 7, Dhanmondi, Dhaka</text>
+<text x="514" y="3439" class="small greenText" text-anchor="start">Open today · 9:00 AM – 8:00 PM</text>
+<rect x="510" y="3471" width="350" height="73" rx="14" class="card"/>
+<text x="532" y="3500" class="body" text-anchor="start">1.2 km away</text>
+<text x="532" y="3525" class="tiny muted" text-anchor="start">About 6 min by car</text>
+<text x="836" y="3515" class="small greenText" text-anchor="end">4.9 ★</text>
+<rect x="514" y="3566" width="342" height="50" rx="13" class="green"/>
+<text x="685.0" y="3598" class="body white" text-anchor="middle">Get directions</text>
+<rect x="514" y="3631" width="342" height="48" rx="13" class="mint"/>
+<text x="685" y="3662" class="body greenText" text-anchor="middle">Call garage</text>
+<path d="M491 3716h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="529" y="3749" class="strong" text-anchor="middle" fill="#71817d">⌂</text>
+<text x="529" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Home</text>
+<rect x="581" y="3729" width="52" height="28" rx="14" class="mint"/>
+<text x="607" y="3749" class="strong" text-anchor="middle" fill="#1d7765">⌖</text>
+<text x="607" y="3775" class="tiny" text-anchor="middle" fill="#1d7765">Garages</text>
+<text x="685" y="3749" class="strong" text-anchor="middle" fill="#71817d">▣</text>
+<text x="685" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Shop</text>
+<text x="763" y="3749" class="strong" text-anchor="middle" fill="#71817d">▤</text>
+<text x="763" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Bookings</text>
+<text x="841" y="3749" class="strong" text-anchor="middle" fill="#71817d">▱</text>
+<text x="841" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Vehicles</text>
+</g>
+<g id="screen-15"><text x="910" y="2930" class="eyebrow greenText">15 PARTS MARKETPLACE</text>
+<rect x="910" y="2950" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1210" cy="3072" r="80" fill="#d9eee5" opacity=".35"/><circle cx="994" cy="3420" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="934" y="2975" class="tiny" text-anchor="start">9:41</text>
+<text x="1276" y="2975" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="934" y="3019" class="heading" text-anchor="start">Parts &amp; accessories</text>
+<text x="934" y="3044" class="small muted" text-anchor="start">Shop trusted vehicle products</text>
+<rect x="930" y="3061" width="350" height="48" rx="13" class="card"/>
+<text x="952" y="3091" class="small muted" text-anchor="start">⌕  Search products or shop</text>
+<rect x="930" y="3121" width="46" height="32" rx="16" class="mint"/>
+<text x="953.0" y="3142" class="tiny greenText" text-anchor="middle">All</text>
+<rect x="986" y="3121" width="54" height="32" rx="16" class="card"/>
+<text x="1013.0" y="3142" class="tiny muted" text-anchor="middle">Oil</text>
+<rect x="1050" y="3121" width="64" height="32" rx="16" class="card"/>
+<text x="1082.0" y="3142" class="tiny muted" text-anchor="middle">Tires</text>
+<rect x="1124" y="3121" width="70" height="32" rx="16" class="card"/>
+<text x="1159.0" y="3142" class="tiny muted" text-anchor="middle">Parts</text>
+<rect x="930" y="3170" width="350" height="126" rx="17" class="deep"/>
+<text x="952" y="3205" class="eyebrow white" text-anchor="start">VEHICLE-READY PARTS</text>
+<text x="952" y="3234" class="heading white" text-anchor="start">Find the right fit</text>
+<text x="952" y="3266" class="tiny white" text-anchor="start">Trusted sellers · secure checkout</text>
+<text x="934" y="3332" class="strong" text-anchor="start">Popular products</text>
+<text x="1276" y="3332" class="small greenText" text-anchor="end">See all</text>
+<rect x="930" y="3348" width="170" height="132" rx="14" class="card"/>
+<rect x="940" y="3358" width="150" height="58" rx="10" class="mint"/>
+<text x="1015" y="3394" class="tiny greenText" text-anchor="middle">PRODUCT</text>
+<text x="942" y="3432" class="small" text-anchor="start">Engine oil 5W-30</text>
+<text x="942" y="3452" class="tiny muted" text-anchor="start">4L · Greenline Parts</text>
+<text x="942" y="3472" class="small greenText" text-anchor="start">৳3,450</text>
+<rect x="1110" y="3348" width="170" height="132" rx="14" class="card"/>
+<rect x="1120" y="3358" width="150" height="58" rx="10" class="mint"/>
+<text x="1195" y="3394" class="tiny greenText" text-anchor="middle">PRODUCT</text>
+<text x="1122" y="3432" class="small" text-anchor="start">Brake pad set</text>
+<text x="1122" y="3452" class="tiny muted" text-anchor="start">Corolla 2019–22</text>
+<text x="1122" y="3472" class="small greenText" text-anchor="start">৳4,200</text>
+<rect x="930" y="3493" width="170" height="132" rx="14" class="card"/>
+<rect x="940" y="3503" width="150" height="58" rx="10" class="mint"/>
+<text x="1015" y="3539" class="tiny greenText" text-anchor="middle">PRODUCT</text>
+<text x="942" y="3577" class="small" text-anchor="start">Car battery</text>
+<text x="942" y="3597" class="tiny muted" text-anchor="start">12V · 18 month warranty</text>
+<text x="942" y="3617" class="small greenText" text-anchor="start">৳8,900</text>
+<rect x="1110" y="3493" width="170" height="132" rx="14" class="card"/>
+<rect x="1120" y="3503" width="150" height="58" rx="10" class="mint"/>
+<text x="1195" y="3539" class="tiny greenText" text-anchor="middle">PRODUCT</text>
+<text x="1122" y="3577" class="small" text-anchor="start">All-season tire</text>
+<text x="1122" y="3597" class="tiny muted" text-anchor="start">195/65 R15 · set</text>
+<text x="1122" y="3617" class="small greenText" text-anchor="start">৳6,800</text>
+<path d="M911 3716h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="949" y="3749" class="strong" text-anchor="middle" fill="#71817d">⌂</text>
+<text x="949" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Home</text>
+<text x="1027" y="3749" class="strong" text-anchor="middle" fill="#71817d">⌖</text>
+<text x="1027" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Garages</text>
+<rect x="1079" y="3729" width="52" height="28" rx="14" class="mint"/>
+<text x="1105" y="3749" class="strong" text-anchor="middle" fill="#1d7765">▣</text>
+<text x="1105" y="3775" class="tiny" text-anchor="middle" fill="#1d7765">Shop</text>
+<text x="1183" y="3749" class="strong" text-anchor="middle" fill="#71817d">▤</text>
+<text x="1183" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Bookings</text>
+<text x="1261" y="3749" class="strong" text-anchor="middle" fill="#71817d">▱</text>
+<text x="1261" y="3775" class="tiny" text-anchor="middle" fill="#71817d">Vehicles</text>
+</g>
+<g id="screen-16"><text x="1330" y="2930" class="eyebrow greenText">16 PRODUCT DETAILS</text>
+<rect x="1330" y="2950" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1630" cy="3072" r="80" fill="#d9eee5" opacity=".35"/><circle cx="1414" cy="3420" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="1354" y="2975" class="tiny" text-anchor="start">9:41</text>
+<text x="1696" y="2975" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="1354" y="3019" class="heading" text-anchor="start">‹</text>
+<text x="1384" y="3019" class="heading" text-anchor="start">Product details</text>
+<rect x="1350" y="3054" width="350" height="226" rx="18" class="mint"/>
+<text x="1525" y="3170" class="eyebrow greenText" text-anchor="middle">PRODUCT IMAGE</text>
+<circle cx="1656" cy="3078" r="20" fill="#fff"/>
+<text x="1656" y="3083" class="body greenText" text-anchor="middle">♡</text>
+<text x="1354" y="3308" class="heading" text-anchor="start">Engine oil 5W-30 · 4L</text>
+<text x="1354" y="3340" class="heading greenText" text-anchor="start">৳3,450</text>
+<text x="1354" y="3368" class="small greenText" text-anchor="start">In stock · Ships in 1–2 days</text>
+<text x="1354" y="3395" class="tiny muted" text-anchor="start">12-month warranty · 7-day returns</text>
+<text x="1354" y="3416" class="strong" text-anchor="start">Vehicle compatibility</text>
+<rect x="1350" y="3431" width="350" height="61" rx="12" class="card"/>
+<text x="1369" y="3457" class="small" text-anchor="start">Toyota Corolla 2019–2022</text>
+<text x="1369" y="3479" class="tiny muted" text-anchor="start">Confirm model year before ordering</text>
+<text x="1354" y="3532" class="strong" text-anchor="start">Sold by</text>
+<rect x="1350" y="3549" width="350" height="65" rx="12" class="card"/>
+<rect x="1362" y="3560" width="42" height="42" rx="12" class="mint"/>
+<text x="1383" y="3587" class="strong greenText" text-anchor="middle">S</text>
+<text x="1418" y="3577" class="small" text-anchor="start">Greenline Parts Shop</text>
+<text x="1418" y="3599" class="tiny muted" text-anchor="start">Verified seller · 4.8 ★</text>
+<text x="1676" y="3588" class="tiny greenText" text-anchor="end">Location →</text>
+<rect x="1354" y="3640" width="342" height="50" rx="13" class="green"/>
+<text x="1525.0" y="3672" class="body white" text-anchor="middle">Add to cart · ৳3,450</text>
+</g>
+<g id="screen-17"><text x="70" y="3850" class="eyebrow greenText">17 CART &amp; DELIVERY ADDRESS</text>
+<rect x="70" y="3870" width="390" height="844" rx="25" class="phone"/>
+<circle cx="370" cy="3992" r="80" fill="#d9eee5" opacity=".35"/><circle cx="154" cy="4340" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="94" y="3895" class="tiny" text-anchor="start">9:41</text>
+<text x="436" y="3895" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="94" y="3939" class="heading" text-anchor="start">‹</text>
+<text x="124" y="3939" class="heading" text-anchor="start">Cart &amp; delivery</text>
+<text x="94" y="3964" class="small muted" text-anchor="start">Review your order</text>
+<text x="94" y="3994" class="strong" text-anchor="start">1 item</text>
+<rect x="90" y="4011" width="350" height="98" rx="14" class="card"/>
+<rect x="102" y="4025" width="68" height="68" rx="11" class="mint"/>
+<text x="136" y="4066" class="tiny greenText" text-anchor="middle">OIL</text>
+<text x="184" y="4045" class="body" text-anchor="start">Engine oil 5W-30</text>
+<text x="184" y="4069" class="tiny muted" text-anchor="start">4L · ৳3,450</text>
+<text x="420" y="4094" class="small greenText" text-anchor="end">−  1  +</text>
+<text x="94" y="4148" class="strong" text-anchor="start">Delivery address</text>
+<rect x="90" y="4164" width="350" height="78" rx="13" class="card"/>
+<text x="109" y="4194" class="small" text-anchor="start">⌖  Home · Alex Morgan</text>
+<text x="109" y="4220" class="tiny muted" text-anchor="start">Road 7, Dhanmondi, Dhaka</text>
+<text x="418" y="4208" class="tiny greenText" text-anchor="end">Edit</text>
+<text x="94" y="4281" class="strong" text-anchor="start">Delivery option</text>
+<rect x="90" y="4298" width="350" height="58" rx="12" class="mint"/>
+<text x="110" y="4322" class="small" text-anchor="start">Standard delivery</text>
+<text x="110" y="4343" class="tiny muted" text-anchor="start">Arrives 18–19 Nov</text>
+<text x="418" y="4333" class="small greenText" text-anchor="end">৳80</text>
+<text x="94" y="4373" class="small muted" text-anchor="start">Payment method</text>
+<rect x="90" y="4385" width="350" height="40" rx="10" class="glass"/>
+<text x="109" y="4411" class="tiny greenText" text-anchor="start">Mobile banking  ·  change</text>
+<text x="94" y="4444" class="strong" text-anchor="start">Order summary</text>
+<text x="98" y="4474" class="small muted" text-anchor="start">Subtotal</text>
+<text x="430" y="4474" class="small" text-anchor="end">৳3,450</text>
+<text x="98" y="4501" class="small muted" text-anchor="start">Delivery</text>
+<text x="430" y="4501" class="small" text-anchor="end">৳80</text>
+<path d="M94 4520h342" fill="none" stroke="#dce6e1" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="98" y="4548" class="strong" text-anchor="start">Total</text>
+<text x="430" y="4548" class="strong greenText" text-anchor="end">৳3,530</text>
+<rect x="94" y="4574" width="342" height="50" rx="13" class="green"/>
+<text x="265.0" y="4606" class="body white" text-anchor="middle">Place order · ৳3,530</text>
+</g>
+<g id="screen-18"><text x="490" y="3850" class="eyebrow greenText">18 TRACK DELIVERY</text>
+<rect x="490" y="3870" width="390" height="844" rx="25" class="phone"/>
+<circle cx="790" cy="3992" r="80" fill="#d9eee5" opacity=".35"/><circle cx="574" cy="4340" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="514" y="3895" class="tiny" text-anchor="start">9:41</text>
+<text x="856" y="3895" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="514" y="3939" class="heading" text-anchor="start">‹</text>
+<text x="544" y="3939" class="heading" text-anchor="start">Track delivery</text>
+<text x="514" y="3964" class="small muted" text-anchor="start">Order #ORD-2084</text>
+<rect x="506" y="3981" width="358" height="348" rx="18" fill="#e8f1ed"/>
+<path d="M510 4015 C590 3987,750 4044,862 4005" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M510 4075 C590 4046,750 4082,862 4058" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M510 4135 C590 4105,750 4120,862 4111" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M510 4195 C590 4164,750 4158,862 4164" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M510 4255 C590 4223,750 4196,862 4217" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M570 4261 C628 4207,694 4225,771 4090" fill="none" stroke="#1d7765" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="570" cy="4261" r="12" fill="#1d7765"/>
+<circle cx="771" cy="4090" r="12" fill="#ef9d4c"/>
+<text x="771" y="4094" class="tiny white" text-anchor="middle">•</text>
+<rect x="510" y="4347" width="350" height="100" rx="15" class="deep"/>
+<text x="530" y="4382" class="body white" text-anchor="start">Arriving today, 4:30–5:00 PM</text>
+<text x="530" y="4411" class="small white" text-anchor="start">Courier is on the way</text>
+<text x="530" y="4435" class="tiny white" text-anchor="start">Call courier</text>
+<text x="838" y="4415" class="body white" text-anchor="end">☎</text>
+<text x="514" y="4482" class="strong" text-anchor="start">Delivery updates</text>
+<circle cx="524" cy="4513" r="7" fill="#1d7765"/>
+<text x="543" y="4518" class="tiny greenText" text-anchor="start">Order confirmed</text>
+<circle cx="524" cy="4545" r="7" fill="#1d7765"/>
+<text x="543" y="4550" class="tiny greenText" text-anchor="start">Packed by seller</text>
+<circle cx="524" cy="4577" r="7" fill="#1d7765"/>
+<text x="543" y="4582" class="tiny greenText" text-anchor="start">Picked up by courier</text>
+<circle cx="524" cy="4609" r="7" fill="#e8f4ef"/>
+<text x="543" y="4614" class="tiny muted" text-anchor="start">Delivered</text>
+</g>
+<g id="screen-19"><text x="910" y="3850" class="eyebrow greenText">19 SELLER DASHBOARD</text>
+<rect x="910" y="3870" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1210" cy="3992" r="80" fill="#d9eee5" opacity=".35"/><circle cx="994" cy="4340" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="934" y="3895" class="tiny" text-anchor="start">9:41</text>
+<text x="1276" y="3895" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="934" y="3939" class="heading" text-anchor="start">Seller overview</text>
+<text x="934" y="3964" class="small muted" text-anchor="start">Greenline Parts Shop</text>
+<rect x="930" y="3982" width="350" height="105" rx="15" class="deep"/>
+<text x="950" y="4016" class="eyebrow white" text-anchor="start">TODAY’S SALES</text>
+<text x="950" y="4060" class="heading white" text-anchor="start">৳18,450</text>
+<text x="1256" y="4060" class="small white" text-anchor="end">↑ 12%</text>
+<rect x="930" y="4102" width="108" height="75" rx="13" class="card"/>
+<text x="942" y="4128" class="tiny muted" text-anchor="start">New orders</text>
+<text x="942" y="4159" class="heading greenText" text-anchor="start">06</text>
+<rect x="1048" y="4102" width="108" height="75" rx="13" class="card"/>
+<text x="1060" y="4128" class="tiny muted" text-anchor="start">Active listings</text>
+<text x="1060" y="4159" class="heading greenText" text-anchor="start">24</text>
+<rect x="1166" y="4102" width="108" height="75" rx="13" class="card"/>
+<text x="1178" y="4128" class="tiny muted" text-anchor="start">Low stock</text>
+<text x="1178" y="4159" class="heading greenText" text-anchor="start">03</text>
+<text x="934" y="4219" class="strong" text-anchor="start">Recent orders</text>
+<text x="1276" y="4219" class="small greenText" text-anchor="end">View all</text>
+<rect x="930" y="4235" width="350" height="72" rx="14" class="card"/>
+<rect x="942" y="4250" width="42" height="42" rx="12" class="mint"/>
+<text x="963" y="4277" class="strong greenText" text-anchor="middle">✦</text>
+<text x="998" y="4263" class="body" text-anchor="start">Order #ORD-2084</text>
+<text x="998" y="4286" class="tiny muted" text-anchor="start">Engine oil 5W-30 · 1 item</text>
+<text x="1264" y="4266" class="small greenText" text-anchor="end">New</text>
+<rect x="930" y="4317" width="350" height="72" rx="14" class="card"/>
+<rect x="942" y="4332" width="42" height="42" rx="12" class="mint"/>
+<text x="963" y="4359" class="strong greenText" text-anchor="middle">✦</text>
+<text x="998" y="4345" class="body" text-anchor="start">Order #ORD-2083</text>
+<text x="998" y="4368" class="tiny muted" text-anchor="start">Brake pad set · 1 item</text>
+<text x="1264" y="4348" class="small greenText" text-anchor="end">Packed</text>
+<rect x="930" y="4399" width="350" height="72" rx="14" class="card"/>
+<rect x="942" y="4414" width="42" height="42" rx="12" class="mint"/>
+<text x="963" y="4441" class="strong greenText" text-anchor="middle">✦</text>
+<text x="998" y="4427" class="body" text-anchor="start">Order #ORD-2079</text>
+<text x="998" y="4450" class="tiny muted" text-anchor="start">Car battery · 1 item</text>
+<text x="1264" y="4430" class="small greenText" text-anchor="end">Shipped</text>
+<rect x="930" y="4494" width="350" height="54" rx="13" class="mint"/>
+<text x="954" y="4528" class="body greenText" text-anchor="start">＋ Add a product listing</text>
+<path d="M911 4636h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="927" y="4649" width="62" height="28" rx="14" class="mint"/>
+<text x="958" y="4669" class="strong" text-anchor="middle" fill="#1d7765">⌂</text>
+<text x="958" y="4695" class="tiny" text-anchor="middle" fill="#1d7765">Overview</text>
+<text x="1056" y="4669" class="strong" text-anchor="middle" fill="#71817d">▦</text>
+<text x="1056" y="4695" class="tiny" text-anchor="middle" fill="#71817d">Listings</text>
+<text x="1154" y="4669" class="strong" text-anchor="middle" fill="#71817d">▤</text>
+<text x="1154" y="4695" class="tiny" text-anchor="middle" fill="#71817d">Orders</text>
+<text x="1252" y="4669" class="strong" text-anchor="middle" fill="#71817d">◉</text>
+<text x="1252" y="4695" class="tiny" text-anchor="middle" fill="#71817d">Account</text>
+</g>
+<g id="screen-20"><text x="1330" y="3850" class="eyebrow greenText">20 ADD / EDIT PRODUCT</text>
+<rect x="1330" y="3870" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1630" cy="3992" r="80" fill="#d9eee5" opacity=".35"/><circle cx="1414" cy="4340" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="1354" y="3895" class="tiny" text-anchor="start">9:41</text>
+<text x="1696" y="3895" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="1354" y="3939" class="heading" text-anchor="start">‹</text>
+<text x="1384" y="3939" class="heading" text-anchor="start">Add product</text>
+<text x="1354" y="3964" class="small muted" text-anchor="start">Create a shop listing</text>
+<rect x="1354" y="3983" width="342" height="122" rx="14" class="mint"/>
+<text x="1525" y="4045" class="body greenText" text-anchor="middle">＋  Add product photos</text>
+<text x="1525" y="4077" class="tiny muted" text-anchor="middle">Up to 5 clear images</text>
+<text x="1354" y="4133" class="small muted" text-anchor="start">Product name</text>
+<rect x="1354" y="4146" width="342" height="48" rx="11" class="card"/>
+<text x="1369" y="4177" class="small " text-anchor="start">Engine oil 5W-30 · 4L</text>
+<text x="1354" y="4215" class="small muted" text-anchor="start">Category</text>
+<rect x="1354" y="4228" width="342" height="48" rx="11" class="card"/>
+<text x="1369" y="4259" class="small " text-anchor="start">Oil &amp; fluids</text>
+<text x="1354" y="4297" class="small muted" text-anchor="start">Price</text>
+<rect x="1354" y="4310" width="342" height="48" rx="11" class="card"/>
+<text x="1369" y="4341" class="small " text-anchor="start">৳3,450</text>
+<text x="1354" y="4379" class="small muted" text-anchor="start">Stock quantity</text>
+<rect x="1354" y="4392" width="342" height="48" rx="11" class="card"/>
+<text x="1369" y="4423" class="small " text-anchor="start">12</text>
+<text x="1354" y="4471" class="small muted" text-anchor="start">Vehicle compatibility</text>
+<rect x="1354" y="4484" width="342" height="48" rx="11" class="card"/>
+<text x="1369" y="4515" class="tiny muted" text-anchor="start">Add compatible make, model, year</text>
+<text x="1354" y="4557" class="tiny muted" text-anchor="start">Ships nationwide / shop pickup · 7-day return policy</text>
+<rect x="1354" y="4584" width="342" height="50" rx="13" class="green"/>
+<text x="1525.0" y="4616" class="body white" text-anchor="middle">Publish listing</text>
+<path d="M1331 4636h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1378" y="4669" class="strong" text-anchor="middle" fill="#71817d">⌂</text>
+<text x="1378" y="4695" class="tiny" text-anchor="middle" fill="#71817d">Overview</text>
+<rect x="1445" y="4649" width="62" height="28" rx="14" class="mint"/>
+<text x="1476" y="4669" class="strong" text-anchor="middle" fill="#1d7765">▦</text>
+<text x="1476" y="4695" class="tiny" text-anchor="middle" fill="#1d7765">Listings</text>
+<text x="1574" y="4669" class="strong" text-anchor="middle" fill="#71817d">▤</text>
+<text x="1574" y="4695" class="tiny" text-anchor="middle" fill="#71817d">Orders</text>
+<text x="1672" y="4669" class="strong" text-anchor="middle" fill="#71817d">◉</text>
+<text x="1672" y="4695" class="tiny" text-anchor="middle" fill="#71817d">Account</text>
+</g>
+<g id="screen-21"><text x="70" y="4770" class="eyebrow greenText">21 SELLER SHOP LOCATION</text>
+<rect x="70" y="4790" width="390" height="844" rx="25" class="phone"/>
+<circle cx="370" cy="4912" r="80" fill="#d9eee5" opacity=".35"/><circle cx="154" cy="5260" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="94" y="4815" class="tiny" text-anchor="start">9:41</text>
+<text x="436" y="4815" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="94" y="4859" class="heading" text-anchor="start">‹</text>
+<text x="124" y="4859" class="heading" text-anchor="start">Seller shop location</text>
+<text x="94" y="4884" class="small muted" text-anchor="start">Greenline Parts Shop</text>
+<rect x="86" y="4902" width="358" height="345" rx="18" fill="#e8f1ed"/>
+<path d="M90 4940 C180 4915,325 4972,442 4935" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 5002 C180 4965,325 5008,442 4986" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 5064 C180 5015,325 5044,442 5037" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 5126 C180 5065,325 5080,442 5088" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M90 5188 C180 5115,325 5116,442 5139" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M143 5198 C214 5130,257 5149,364 5003" fill="none" stroke="#1d7765" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="143" cy="5198" r="10" fill="#ef9d4c"/>
+<circle cx="364" cy="5003" r="14" fill="#1d7765"/>
+<text x="364" y="5008" class="tiny white" text-anchor="middle">S</text>
+<text x="94" y="5290" class="heading" text-anchor="start">Greenline Parts Shop</text>
+<text x="94" y="5320" class="small muted" text-anchor="start">Verified seller · 4.8 ★ · 24 products</text>
+<rect x="90" y="5344" width="350" height="83" rx="14" class="card"/>
+<text x="110" y="5375" class="small" text-anchor="start">⌖  21 Road 7, Dhanmondi</text>
+<text x="110" y="5402" class="tiny muted" text-anchor="start">Dhaka 1209 · Pickup available</text>
+<text x="418" y="5390" class="tiny greenText" text-anchor="end">Map</text>
+<rect x="90" y="5441" width="350" height="52" rx="13" class="mint"/>
+<text x="265" y="5474" class="body greenText" text-anchor="middle">Open shop location</text>
+<text x="265" y="5524" class="tiny muted" text-anchor="middle">Delivery and pickup options vary by product</text>
+<path d="M71 5556h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="109" y="5589" class="strong" text-anchor="middle" fill="#71817d">⌂</text>
+<text x="109" y="5615" class="tiny" text-anchor="middle" fill="#71817d">Home</text>
+<text x="187" y="5589" class="strong" text-anchor="middle" fill="#71817d">⌖</text>
+<text x="187" y="5615" class="tiny" text-anchor="middle" fill="#71817d">Garages</text>
+<rect x="239" y="5569" width="52" height="28" rx="14" class="mint"/>
+<text x="265" y="5589" class="strong" text-anchor="middle" fill="#1d7765">▣</text>
+<text x="265" y="5615" class="tiny" text-anchor="middle" fill="#1d7765">Shop</text>
+<text x="343" y="5589" class="strong" text-anchor="middle" fill="#71817d">▤</text>
+<text x="343" y="5615" class="tiny" text-anchor="middle" fill="#71817d">Bookings</text>
+<text x="421" y="5589" class="strong" text-anchor="middle" fill="#71817d">▱</text>
+<text x="421" y="5615" class="tiny" text-anchor="middle" fill="#71817d">Vehicles</text>
+</g>
+<g id="screen-22"><text x="490" y="4770" class="eyebrow greenText">22 SELLER ORDERS &amp; DISPATCH</text>
+<rect x="490" y="4790" width="390" height="844" rx="25" class="phone"/>
+<circle cx="790" cy="4912" r="80" fill="#d9eee5" opacity=".35"/><circle cx="574" cy="5260" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="514" y="4815" class="tiny" text-anchor="start">9:41</text>
+<text x="856" y="4815" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="514" y="4859" class="heading" text-anchor="start">‹</text>
+<text x="544" y="4859" class="heading" text-anchor="start">Order fulfillment</text>
+<text x="514" y="4884" class="small muted" text-anchor="start">Order #ORD-2084</text>
+<rect x="510" y="4902" width="350" height="92" rx="15" class="glassGreen"/>
+<text x="530" y="4938" class="eyebrow white" text-anchor="start">NEW ORDER · ACCEPT WITHIN 30 MIN</text>
+<text x="530" y="4971" class="body white" text-anchor="start">Engine oil 5W-30 · Qty 1</text>
+<text x="514" y="5034" class="strong" text-anchor="start">Buyer &amp; delivery</text>
+<rect x="510" y="5050" width="350" height="74" rx="13" class="glass"/>
+<text x="530" y="5080" class="small" text-anchor="start">Alex Morgan · Home delivery</text>
+<text x="530" y="5106" class="tiny muted" text-anchor="start">Dhanmondi, Dhaka · prepaid</text>
+<text x="514" y="5163" class="strong" text-anchor="start">Fulfillment checklist</text>
+<rect x="515" y="5190" width="19" height="19" rx="5" class="card"/>
+<text x="548" y="5205" class="small" text-anchor="start">Confirm stock and reserve quantity</text>
+<rect x="515" y="5245" width="19" height="19" rx="5" class="card"/>
+<text x="548" y="5260" class="small" text-anchor="start">Check product and package condition</text>
+<rect x="515" y="5300" width="19" height="19" rx="5" class="card"/>
+<text x="548" y="5315" class="small" text-anchor="start">Pack item and attach order label</text>
+<rect x="515" y="5355" width="19" height="19" rx="5" class="card"/>
+<text x="548" y="5370" class="small" text-anchor="start">Hand off parcel and add tracking ID</text>
+<text x="514" y="5423" class="small muted" text-anchor="start">Courier &amp; tracking</text>
+<rect x="514" y="5438" width="342" height="43" rx="10" class="card"/>
+<text x="529" y="5465" class="tiny muted" text-anchor="start">Select carrier and enter tracking ID</text>
+<rect x="514" y="5494" width="342" height="50" rx="13" class="green"/>
+<text x="685.0" y="5526" class="body white" text-anchor="middle">Accept and reserve stock</text>
+<path d="M491 5556h388" fill="none" stroke="#e3ebe7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="538" y="5589" class="strong" text-anchor="middle" fill="#71817d">⌂</text>
+<text x="538" y="5615" class="tiny" text-anchor="middle" fill="#71817d">Overview</text>
+<text x="636" y="5589" class="strong" text-anchor="middle" fill="#71817d">▦</text>
+<text x="636" y="5615" class="tiny" text-anchor="middle" fill="#71817d">Listings</text>
+<rect x="703" y="5569" width="62" height="28" rx="14" class="mint"/>
+<text x="734" y="5589" class="strong" text-anchor="middle" fill="#1d7765">▤</text>
+<text x="734" y="5615" class="tiny" text-anchor="middle" fill="#1d7765">Orders</text>
+<text x="832" y="5589" class="strong" text-anchor="middle" fill="#71817d">◉</text>
+<text x="832" y="5615" class="tiny" text-anchor="middle" fill="#71817d">Account</text>
+</g>
+<g id="screen-23"><text x="910" y="4770" class="eyebrow greenText">23 RETURNS &amp; ISSUE RESOLUTION</text>
+<rect x="910" y="4790" width="390" height="844" rx="25" class="phone"/>
+<circle cx="1210" cy="4912" r="80" fill="#d9eee5" opacity=".35"/><circle cx="994" cy="5260" r="70" fill="#e7f2ed" opacity=".24"/>
+<text x="934" y="4815" class="tiny" text-anchor="start">9:41</text>
+<text x="1276" y="4815" class="tiny" text-anchor="end">●  ▮  ▰</text>
+<text x="934" y="4859" class="heading" text-anchor="start">‹</text>
+<text x="964" y="4859" class="heading" text-anchor="start">Return or report an issue</text>
+<text x="934" y="4884" class="small muted" text-anchor="start">Order #ORD-2084</text>
+<rect x="930" y="4902" width="350" height="86" rx="14" class="card"/>
+<text x="950" y="4936" class="body" text-anchor="start">Engine oil 5W-30 · Qty 1</text>
+<text x="950" y="4965" class="tiny muted" text-anchor="start">Delivered 17 Nov · Return by 24 Nov</text>
+<rect x="930" y="5004" width="350" height="58" rx="12" class="mint"/>
+<text x="950" y="5040" class="small greenText" text-anchor="start">Eligible for return · 7-day window</text>
+<text x="934" y="5096" class="strong" text-anchor="start">What went wrong?</text>
+<rect x="934" y="5117" width="342" height="37" rx="10" class="glass"/>
+<circle cx="953" cy="5135" r="8" fill="#fff" stroke="#1d7765"/>
+<text x="974" y="5140" class="small" text-anchor="start">Wrong item or vehicle fit</text>
+<rect x="934" y="5163" width="342" height="37" rx="10" class="glass"/>
+<circle cx="953" cy="5181" r="8" fill="#fff" stroke="#1d7765"/>
+<text x="974" y="5186" class="small" text-anchor="start">Damaged during delivery</text>
+<rect x="934" y="5209" width="342" height="37" rx="10" class="glass"/>
+<circle cx="953" cy="5227" r="8" fill="#fff" stroke="#1d7765"/>
+<text x="974" y="5232" class="small" text-anchor="start">Product does not match listing</text>
+<rect x="934" y="5255" width="342" height="37" rx="10" class="glass"/>
+<circle cx="953" cy="5273" r="8" fill="#fff" stroke="#1d7765"/>
+<text x="974" y="5278" class="small" text-anchor="start">Other issue</text>
+<rect x="934" y="5312" width="342" height="65" rx="13" class="mint"/>
+<text x="1105" y="5341" class="small greenText" text-anchor="middle">＋ Add photos or receipt</text>
+<text x="1105" y="5364" class="tiny muted" text-anchor="middle">Evidence helps the seller resolve this faster</text>
+<text x="934" y="5404" class="tiny muted" text-anchor="start">Preferred resolution</text>
+<rect x="934" y="5417" width="342" height="40" rx="10" class="card"/>
+<text x="949" y="5443" class="small" text-anchor="start">Replacement or refund</text>
+<rect x="934" y="5480" width="342" height="50" rx="13" class="green"/>
+<text x="1105.0" y="5512" class="body white" text-anchor="middle">Submit return request</text>
+<text x="1105" y="5544" class="tiny muted" text-anchor="middle">Seller response target: within 1 business day</text>
+</g>
+<text x="70" y="5715" class="tiny muted">Marketplace, seller, delivery and shop-location screens use sample data. Live maps, courier GPS, ordering backend and payment gateway are not connected.</text></svg>

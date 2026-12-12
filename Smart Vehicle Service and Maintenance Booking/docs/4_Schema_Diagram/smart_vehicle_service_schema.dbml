@@ -1,0 +1,896 @@
+Project smart_vehicle_service {
+  database_type: 'MySQL'
+  Note: '''
+  Schema of the customer-shop marketplace: accounts and vehicles, garages with branches and services,
+  booking, inspection, quotation, repair, invoices and payments, reviews, service history and reminders,
+  inventory and the shop (product photos), chat, shop orders, roadside help and service requests.
+
+  All 33 tables are implemented and match backend/sql/schema.sql (plus the columns db.js adds to older
+  databases): users, vehicles, garages, services, garage_services, service_requests, garage_mechanics,
+  bookings, booking_status_history, inspections, inspection_findings, quotations, quotation_items,
+  mechanic_assignments, repair_updates, invoices, invoice_items, payments, reviews, service_history,
+  maintenance_reminders, inventory_parts, inventory_transactions, product_photos, conversations,
+  chat_messages, orders, order_items, order_status_history, roadside_requests, roadside_declines,
+  roadside_history, audit_logs.
+  '''
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+Enum user_role {
+  customer
+  garage_owner
+  mechanic
+  admin
+}
+
+Enum garage_status {
+  pending
+  verified
+  rejected
+  suspended
+}
+
+Enum vehicle_type {
+  sedan
+  suv
+  hatchback
+  motorcycle
+  pickup
+  van
+  truck
+  other
+}
+
+Enum booking_status {
+  pending
+  confirmed
+  inspection
+  quotation_pending
+  approved
+  in_progress
+  completed
+  ready_for_pickup
+  delivered
+  rejected
+  cancelled
+}
+
+Enum quotation_status {
+  draft
+  sent
+  revision_requested
+  approved
+  rejected
+  expired
+}
+
+Enum finding_condition {
+  good
+  attention
+  urgent
+}
+
+Enum quote_item_type {
+  labor
+  part
+  fee
+}
+
+Enum invoice_status {
+  issued [note: 'invoices are issued straight away; there is no draft state']
+  partially_paid
+  paid
+  void
+}
+
+Enum payment_method {
+  cash
+  card
+  mobile_banking [note: 'bKash / Nagad']
+}
+
+Enum payment_channel {
+  at_garage [note: 'recorded by the garage owner']
+  online_sandbox [note: 'paid by the customer through the test gateway']
+}
+
+Enum payment_status {
+  pending
+  succeeded
+  failed
+  refunded
+}
+
+Enum assignment_status {
+  assigned
+  accepted
+  declined
+  completed
+  removed [note: 'the owner moved the job to another mechanic']
+}
+
+Enum reminder_status {
+  active
+  completed [note: 'a repeating reminder creates the next one when completed']
+}
+
+Enum history_source {
+  booking [note: 'added by the API when a booking is delivered']
+  manual [note: 'logged by the customer; only these can be edited']
+}
+
+Enum stock_txn_type {
+  stock_in
+  stock_out
+  adjustment
+}
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Registration & Login
+// ---------------------------------------------------------------------------
+
+Table users {
+  id int [pk, increment]
+  full_name varchar(120) [not null]
+  email varchar(190) [not null, unique, note: 'Stored in lower case']
+  phone varchar(30) [unique, note: 'Bangladeshi mobile, stored as 01XXXXXXXXX']
+  password_hash varchar(255) [not null, note: 'bcrypt hash']
+  role user_role [not null, default: 'customer', note: 'Sign-up allows customer or garage_owner only']
+  is_active boolean [not null, default: true]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'ON UPDATE CURRENT_TIMESTAMP']
+}
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: My Vehicles
+// ---------------------------------------------------------------------------
+
+Table vehicles {
+  id int [pk, increment]
+  owner_user_id int [not null]
+  registration_number varchar(30) [not null, unique, note: 'Upper case, single spaces']
+  make varchar(80) [not null]
+  model varchar(100) [not null]
+  model_year smallint [note: '1950 to next year']
+  vehicle_type vehicle_type [not null]
+  mileage_km int [note: '0 - 2,000,000']
+  document_url varchar(500)
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'ON UPDATE CURRENT_TIMESTAMP']
+
+  Indexes {
+    owner_user_id [name: 'idx_vehicles_owner']
+  }
+
+  Note: 'A vehicle that has bookings cannot be deleted through the API (keeps service history).'
+}
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Garage profile, services & discovery
+// ---------------------------------------------------------------------------
+
+Table garages {
+  id int [pk, increment]
+  owner_user_id int [not null, note: 'an owner can run several branches; each new one is verified by an admin']
+  name varchar(160) [not null]
+  description text
+  business_phone varchar(30) [not null]
+  email varchar(190)
+  whatsapp_number varchar(30)
+  address varchar(255) [not null]
+  area varchar(100)
+  latitude decimal(10,7) [note: 'pinned on the map by the owner; required for new branches']
+  longitude decimal(10,7)
+  opening_hours json [note: '{"opens_at": "HH:MM", "closes_at": "HH:MM"}; bookings default to 09:00-18:00 when null']
+  status garage_status [not null, default: 'pending', note: 'only verified garages are shown to customers and can be booked']
+  status_note varchar(500) [note: "Admin's reason for a rejection or suspension; cleared on verify"]
+  verified_by int
+  verified_at datetime
+  average_rating decimal(3,2) [not null, default: 0, note: 'recomputed from reviews']
+  review_count int [not null, default: 0]
+  offers_delivery boolean [not null, default: false, note: 'delivers shop orders']
+  delivery_fee decimal(10,2) [not null, default: 0]
+  delivery_radius_km decimal(5,1) [null, note: 'null = no distance limit']
+  offers_roadside boolean [not null, default: false]
+  roadside_radius_km decimal(5,1) [not null, default: 10, note: 'how far the branch goes out to breakdowns']
+  roadside_fee decimal(10,2) [not null, default: 0, note: 'call-out fee; the work is charged on top']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'ON UPDATE CURRENT_TIMESTAMP']
+
+  Indexes {
+    owner_user_id [name: 'idx_garages_owner']
+    (latitude, longitude) [name: 'idx_garages_location']
+  }
+}
+
+Table services {
+  id int [pk, increment]
+  name varchar(100) [not null, unique]
+  description text
+  is_active boolean [not null, default: true]
+
+  Note: '''
+  Seeded catalogue: General service, Oil & filter change, Brake service, Engine repair,
+  Tire service, Wheel alignment, Battery service, AC service, Car wash, Diagnostics.
+  '''
+}
+
+Table garage_services {
+  id int [pk, increment]
+  garage_id int [not null]
+  service_id int [not null]
+  starting_price decimal(10,2) [not null]
+  estimated_minutes int [note: '5 - 1440; booking slots use 60 when null']
+  is_available boolean [not null, default: true, note: 'false = hidden from customers']
+
+  Indexes {
+    (garage_id, service_id) [unique, name: 'uq_garage_service']
+  }
+
+  Note: 'Rows are updated in place (upsert) so bookings keep pointing at them.'
+}
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Service booking
+// ---------------------------------------------------------------------------
+
+Table bookings {
+  id int [pk, increment]
+  booking_code varchar(24) [not null, unique, note: 'e.g. SVS-2026-61261A']
+  customer_user_id int [not null]
+  garage_id int [not null]
+  vehicle_id int [not null]
+  garage_service_id int [note: 'Set to NULL if the garage later removes the service']
+  service_name varchar(100) [not null, note: 'Copied at booking time']
+  starting_price decimal(10,2) [not null, note: 'Copied at booking time']
+  scheduled_start datetime [not null, note: 'Garage local time, on a 30-minute slot']
+  scheduled_end datetime [not null, note: 'start + service duration']
+  issue_description text
+  status booking_status [not null, default: 'pending']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'ON UPDATE CURRENT_TIMESTAMP']
+
+  Indexes {
+    (garage_id, scheduled_start, status) [name: 'idx_bookings_garage_slot']
+    (customer_user_id, scheduled_start) [name: 'idx_bookings_customer']
+    (vehicle_id, scheduled_start) [name: 'idx_bookings_vehicle']
+  }
+
+  Note: '''
+  Conflict rules (enforced by the API in a transaction that locks the garage row):
+  - only future slots inside opening hours;
+  - a vehicle cannot have two overlapping active bookings;
+  - at most BOOKING_SLOT_CAPACITY (default 2) active bookings overlap at a garage.
+  Status changes: customer pending|confirmed -> cancelled;
+  garage owner pending -> confirmed|rejected, confirmed -> in_progress|cancelled, in_progress -> completed.
+  '''
+}
+
+Table booking_status_history {
+  id int [pk, increment]
+  booking_id int [not null]
+  changed_by_user_id int
+  old_status varchar(30) [note: 'NULL for the first entry (booking requested)']
+  new_status varchar(30) [not null]
+  note varchar(500)
+  changed_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (booking_id, changed_at) [name: 'idx_history_booking']
+  }
+}
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Admin panel
+// ---------------------------------------------------------------------------
+
+Table audit_logs {
+  id int [pk, increment]
+  actor_user_id int [note: 'Admin (or owner, for garage_resubmitted) who made the change']
+  action varchar(60) [not null, note: 'e.g. garage_verified, garage_rejected, user_deactivated, service_hidden']
+  target_type varchar(30) [not null, note: 'garage, user or service']
+  target_id int
+  target_label varchar(190) [note: 'Name at the time of the action']
+  note varchar(500) [note: 'Reason given by the admin']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (target_type, target_id, created_at) [name: 'idx_audit_target']
+    created_at [name: 'idx_audit_created']
+  }
+
+  Note: '''
+  Garage status changes by an admin: pending -> verified|rejected, verified -> suspended,
+  suspended -> verified (reinstate), rejected -> verified. Rejecting or suspending needs a reason.
+  An owner who edits a rejected garage sends it back to pending (garage_resubmitted).
+  '''
+}
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Inspection & quotation
+// ---------------------------------------------------------------------------
+
+Table inspections {
+  id int [pk, increment]
+  booking_id int [not null, unique, note: 'One report per booking']
+  inspected_by_user_id int
+  summary text [not null]
+  odometer_km int [note: 'Also raises vehicles.mileage_km (never lowers it)']
+  evidence_urls json [note: 'Photos, once uploads are added']
+  inspected_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Note: 'Written by the garage while the booking is in "inspection"; editable until a quotation is approved.'
+}
+
+Table inspection_findings {
+  id int [pk, increment]
+  inspection_id int [not null]
+  item_name varchar(120) [not null, note: 'Checklist item, e.g. Brakes']
+  item_condition finding_condition [not null]
+  notes varchar(500)
+  recommended_action varchar(500)
+  sort_order int [not null, default: 0]
+
+  Indexes {
+    (inspection_id, sort_order) [name: 'idx_findings_inspection']
+  }
+}
+
+Table quotations {
+  id int [pk, increment]
+  booking_id int [not null]
+  version int [not null, note: 'Every version is kept; only the latest "sent" one can be answered']
+  created_by_user_id int
+  status quotation_status [not null, default: 'sent', note: 'A "sent" quotation past valid_until is shown as expired']
+  labor_total decimal(10,2) [not null, default: 0]
+  parts_total decimal(10,2) [not null, default: 0]
+  other_charges decimal(10,2) [not null, default: 0]
+  tax_percent decimal(5,2) [not null, default: 0]
+  tax_amount decimal(10,2) [not null, default: 0]
+  grand_total decimal(10,2) [not null, note: 'Worked out by the API from the items']
+  estimated_minutes int
+  valid_until datetime
+  garage_note varchar(1000)
+  resume_status varchar(30) [note: 'Extra-work quotation: booking status to go back to if declined']
+  customer_response_note varchar(1000)
+  responded_by_user_id int
+  sent_at datetime
+  responded_at datetime
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (booking_id, version) [unique, name: 'uq_quotation_version']
+  }
+
+  Note: '''
+  Flow: confirmed -> inspection (report) -> quotation_pending (quotation sent) -> customer approves
+  (approved -> in_progress), asks for changes (back to inspection) or declines (cancelled).
+  During a repair the garage can quote extra work: the repair pauses in quotation_pending and
+  goes back to in_progress whether the customer approves or declines.
+  '''
+}
+
+Table quotation_items {
+  id int [pk, increment]
+  quotation_id int [not null]
+  item_type quote_item_type [not null]
+  description varchar(255) [not null]
+  quantity decimal(10,2) [not null, default: 1]
+  unit_price decimal(10,2) [not null]
+  line_total decimal(10,2) [not null]
+  sort_order int [not null, default: 0]
+
+  Indexes {
+    (quotation_id, sort_order) [name: 'idx_items_quotation']
+  }
+}
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Mechanic assignment & repair tracking
+// ---------------------------------------------------------------------------
+
+Table garage_mechanics {
+  id int [pk, increment]
+  garage_id int [not null]
+  mechanic_user_id int [not null, unique, note: 'a mechanic works for one garage']
+  specialty varchar(100)
+  is_active boolean [not null, default: true]
+  added_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (garage_id, is_active) [name: 'idx_garage_mechanics_garage']
+  }
+}
+
+Table mechanic_assignments {
+  id int [pk, increment]
+  booking_id int [not null]
+  mechanic_user_id int [not null]
+  assigned_by_user_id int
+  status assignment_status [not null, default: 'assigned']
+  note varchar(500) [note: 'from the owner']
+  response_note varchar(500) [note: 'why the mechanic declined']
+  assigned_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  responded_at datetime
+  completed_at datetime
+
+  Note: 'Full history is kept; the current one is the newest assigned/accepted/completed row.'
+
+  Indexes {
+    (booking_id, status) [name: 'idx_assign_booking']
+    (mechanic_user_id, status) [name: 'idx_assign_mechanic']
+  }
+}
+
+Table repair_updates {
+  id int [pk, increment]
+  booking_id int [not null]
+  updated_by_user_id int
+  status varchar(30) [not null, note: 'booking status when posted']
+  message varchar(1000) [not null]
+  progress_percent tinyint [note: '0-100, optional']
+  evidence_urls json [note: 'photos, once uploads are added']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (booking_id, created_at) [name: 'idx_updates_booking']
+  }
+}
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Invoices & payments
+// ---------------------------------------------------------------------------
+
+Table invoices {
+  id int [pk, increment]
+  booking_id int [not null, note: 'at most one invoice per booking that is not void']
+  quotation_id int [note: 'the approved quotation it was built from']
+  invoice_number varchar(30) [not null, unique, note: 'INV-<year>-<id>']
+  status invoice_status [not null, default: 'issued']
+  subtotal decimal(10,2) [not null]
+  discount_amount decimal(10,2) [not null, default: 0, note: 'taken off before tax']
+  tax_percent decimal(5,2) [not null, default: 0]
+  tax_amount decimal(10,2) [not null, default: 0]
+  total_amount decimal(10,2) [not null]
+  amount_paid decimal(10,2) [not null, default: 0]
+  notes varchar(1000)
+  warranty_months tinyint [note: '0 - 60; copied into service_history.warranty_until on delivery']
+  void_reason varchar(500)
+  created_by_user_id int
+  issued_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  due_at datetime
+  paid_at datetime
+  voided_at datetime
+
+  Indexes {
+    (booking_id, status) [name: 'idx_invoices_booking']
+  }
+}
+
+Table invoice_items {
+  id int [pk, increment]
+  invoice_id int [not null]
+  item_type quote_item_type [not null]
+  description varchar(255) [not null]
+  quantity decimal(10,2) [not null, default: 1]
+  unit_price decimal(10,2) [not null]
+  line_total decimal(10,2) [not null]
+  sort_order int [not null, default: 0]
+
+  Indexes {
+    (invoice_id, sort_order) [name: 'idx_invoice_items_invoice']
+  }
+}
+
+Table payments {
+  id int [pk, increment]
+  invoice_id int [not null]
+  recorded_by_user_id int
+  channel payment_channel [not null, default: 'at_garage']
+  method payment_method [not null]
+  status payment_status [not null, default: 'pending', note: 'failed sandbox attempts are kept']
+  amount decimal(10,2) [not null]
+  transaction_reference varchar(120) [unique, note: 'bKash transaction ID, card slip or SBX- sandbox reference']
+  note varchar(500)
+  paid_at datetime
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (invoice_id, status) [name: 'idx_payments_invoice']
+  }
+}
+
+// Relationships of the implemented tables (with the ON DELETE rules used in MySQL)
+Ref fk_vehicles_owner: vehicles.owner_user_id > users.id [delete: cascade]
+Ref fk_garages_owner: garages.owner_user_id > users.id [delete: cascade] // one owner, many branches
+Ref fk_garages_verified_by: garages.verified_by > users.id [delete: set null]
+Ref fk_gs_garage: garage_services.garage_id > garages.id [delete: cascade]
+Ref fk_gs_service: garage_services.service_id > services.id
+Ref fk_bookings_customer: bookings.customer_user_id > users.id [delete: cascade]
+Ref fk_bookings_garage: bookings.garage_id > garages.id [delete: cascade]
+Ref fk_bookings_vehicle: bookings.vehicle_id > vehicles.id [delete: cascade]
+Ref fk_bookings_garage_service: bookings.garage_service_id > garage_services.id [delete: set null]
+Ref fk_history_booking: booking_status_history.booking_id > bookings.id [delete: cascade]
+Ref fk_history_user: booking_status_history.changed_by_user_id > users.id [delete: set null]
+Ref fk_audit_actor: audit_logs.actor_user_id > users.id [delete: set null]
+Ref fk_inspections_booking: inspections.booking_id - bookings.id [delete: cascade]
+Ref fk_inspections_user: inspections.inspected_by_user_id > users.id [delete: set null]
+Ref fk_findings_inspection: inspection_findings.inspection_id > inspections.id [delete: cascade]
+Ref fk_quotations_booking: quotations.booking_id > bookings.id [delete: cascade]
+Ref fk_quotations_creator: quotations.created_by_user_id > users.id [delete: set null]
+Ref fk_quotations_responder: quotations.responded_by_user_id > users.id [delete: set null]
+Ref fk_items_quotation: quotation_items.quotation_id > quotations.id [delete: cascade]
+Ref fk_gm_garage: garage_mechanics.garage_id > garages.id [delete: cascade]
+Ref fk_gm_user: garage_mechanics.mechanic_user_id - users.id [delete: cascade]
+Ref fk_assign_booking: mechanic_assignments.booking_id > bookings.id [delete: cascade]
+Ref fk_assign_mechanic: mechanic_assignments.mechanic_user_id > users.id [delete: cascade]
+Ref fk_assign_by: mechanic_assignments.assigned_by_user_id > users.id [delete: set null]
+Ref fk_updates_booking: repair_updates.booking_id > bookings.id [delete: cascade]
+Ref fk_updates_user: repair_updates.updated_by_user_id > users.id [delete: set null]
+Ref fk_invoices_booking: invoices.booking_id > bookings.id [delete: cascade]
+Ref fk_invoices_quotation: invoices.quotation_id > quotations.id [delete: set null]
+Ref fk_invoices_creator: invoices.created_by_user_id > users.id [delete: set null]
+Ref fk_invoice_items_invoice: invoice_items.invoice_id > invoices.id [delete: cascade]
+Ref fk_payments_invoice: payments.invoice_id > invoices.id [delete: cascade]
+Ref fk_payments_user: payments.recorded_by_user_id > users.id [delete: set null]
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Reviews & ratings
+// ---------------------------------------------------------------------------
+
+Table reviews {
+  id int [pk, increment]
+  booking_id int [not null, unique, note: 'one review per delivered booking']
+  garage_id int [not null]
+  customer_user_id int [not null]
+  rating tinyint [not null, note: '1 to 5 (CHECK constraint)']
+  comment varchar(1000)
+  garage_reply varchar(1000)
+  replied_at datetime
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [note: 'set when the customer edits it (allowed for 30 days)']
+
+  Indexes {
+    (garage_id, created_at) [name: 'idx_reviews_garage']
+  }
+}
+
+Ref fk_reviews_booking: reviews.booking_id > bookings.id [delete: cascade]
+Ref fk_reviews_garage: reviews.garage_id > garages.id [delete: cascade]
+Ref fk_reviews_customer: reviews.customer_user_id > users.id [delete: cascade]
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Service history & maintenance reminders
+// ---------------------------------------------------------------------------
+
+Table service_history {
+  id int [pk, increment]
+  vehicle_id int [not null]
+  booking_id int [unique, note: 'set for entries made from a delivered booking']
+  garage_id int
+  garage_name varchar(150) [note: 'kept so the entry reads the same if the garage is removed']
+  title varchar(150) [not null, note: 'the service booked, or what the customer logged']
+  notes varchar(1000) [note: 'invoice lines for booked services']
+  service_date date [not null]
+  odometer_km int [note: 'from the inspection report for booked services']
+  cost decimal(10,2) [note: 'the paid invoice total for booked services']
+  warranty_until date
+  source history_source [not null, default: 'manual']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (vehicle_id, service_date) [name: 'idx_history_vehicle']
+  }
+}
+
+Table maintenance_reminders {
+  id int [pk, increment]
+  vehicle_id int [not null]
+  title varchar(120) [not null]
+  notes varchar(500)
+  due_date date [note: 'due_date and/or due_odometer_km (CHECK: at least one); whichever comes first']
+  due_odometer_km int
+  repeat_months tinyint [note: '1 - 60; needs due_date']
+  repeat_km int [note: '100 - 100,000; needs due_odometer_km']
+  status reminder_status [not null, default: 'active']
+  completed_at datetime
+  completed_odometer_km int
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (vehicle_id, status, due_date) [name: 'idx_reminders_vehicle']
+  }
+}
+
+Ref fk_service_history_vehicle: service_history.vehicle_id > vehicles.id [delete: cascade]
+Ref fk_service_history_booking: service_history.booking_id > bookings.id [delete: set null]
+Ref fk_service_history_garage: service_history.garage_id > garages.id [delete: set null]
+Ref fk_reminders_vehicle: maintenance_reminders.vehicle_id > vehicles.id [delete: cascade]
+
+// ---------------------------------------------------------------------------
+// IMPLEMENTED: Inventory management
+// ---------------------------------------------------------------------------
+
+Table inventory_parts {
+  id int [pk, increment]
+  garage_id int [not null]
+  sku varchar(60) [note: 'saved in capitals, no spaces; unique per garage']
+  name varchar(160) [not null]
+  unit varchar(20) [not null, default: 'piece']
+  quantity_on_hand decimal(10,2) [not null, default: 0, note: 'CHECK >= 0; changed only with an inventory_transactions row']
+  minimum_quantity decimal(10,2) [not null, default: 0, note: 'low-stock alert at or below this']
+  unit_cost decimal(10,2) [note: 'what the garage pays; updated by stock-in']
+  selling_price decimal(10,2)
+  supplier_name varchar(150) [note: 'updated by stock-in']
+  supplier_phone varchar(30)
+  is_active boolean [not null, default: true, note: 'false once archived']
+  is_listed boolean [not null, default: false, note: 'shown in the shop (needs selling_price; garage must be verified); no admin approval']
+  sale_price decimal(10,2) [note: 'discounted price, below selling_price']
+  category varchar(30) [note: 'spare_parts, oils_fluids, tyres_wheels, batteries, electrical, accessories, car_care, other']
+  description text
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (garage_id, sku) [unique, name: 'uq_parts_sku']
+    (garage_id, is_active, name) [name: 'idx_parts_garage']
+    (is_listed, is_active, category) [name: 'idx_parts_listed']
+  }
+}
+
+Table product_photos {
+  id int [pk, increment]
+  part_id int [not null]
+  file_name varchar(80) [not null, note: 'random name in backend/uploads/products, served at /uploads/products/<file_name>']
+  sort_order int [not null, default: 0, note: 'lowest is the cover photo']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Note: 'Up to 6 photos a part; JPEG, PNG or WebP up to 5 MB, checked by their first bytes.'
+
+  Indexes {
+    (part_id, sort_order, id) [name: 'idx_photos_part']
+  }
+}
+
+Table inventory_transactions {
+  id int [pk, increment]
+  part_id int [not null]
+  booking_id int [note: 'set for parts used on or returned from a job']
+  recorded_by_user_id int
+  transaction_type stock_txn_type [not null]
+  quantity decimal(10,2) [not null, note: 'signed change: + in, - out']
+  quantity_after decimal(10,2) [not null, note: 'stock left after this movement']
+  unit_cost decimal(10,2) [note: 'stock-in only']
+  supplier_name varchar(150) [note: 'stock-in only']
+  note varchar(255) [note: 'required for adjustments']
+  order_id int [null, note: 'set for parts sold in a shop order (or put back when it is cancelled)']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (part_id, created_at) [name: 'idx_stock_part']
+    booking_id [name: 'idx_stock_booking']
+  }
+}
+
+Ref fk_parts_garage: inventory_parts.garage_id > garages.id [delete: cascade]
+Ref fk_stock_part: inventory_transactions.part_id > inventory_parts.id [delete: cascade]
+Ref fk_photos_part: product_photos.part_id > inventory_parts.id [delete: cascade]
+Ref fk_stock_booking: inventory_transactions.booking_id > bookings.id [delete: set null]
+Ref fk_stock_user: inventory_transactions.recorded_by_user_id > users.id [delete: set null]
+
+Table conversations {
+  id int [pk, increment]
+  customer_user_id int [not null]
+  garage_id int [not null, note: 'the shop or branch']
+  last_message_id int [null]
+  last_message_at datetime [null, note: 'for newest-first lists']
+  customer_last_read_id int [not null, default: 0, note: 'last message the customer has read']
+  garage_last_read_id int [not null, default: 0, note: 'last message the shop has read']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Note: 'One chat per customer and shop. Unread = messages from the other side after my last read id.'
+
+  Indexes {
+    (customer_user_id, garage_id) [unique, name: 'uq_conversation']
+    (garage_id, last_message_at) [name: 'idx_conversations_garage']
+  }
+}
+
+Table chat_messages {
+  id int [pk, increment]
+  conversation_id int [not null]
+  sender_user_id int [null, note: 'null if the user was deleted']
+  body text [not null, note: '1-2000 characters']
+  product_id int [null, note: 'a listed part the message asks about']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (conversation_id, id) [name: 'idx_messages_conversation']
+  }
+}
+
+Ref: conversations.customer_user_id > users.id [delete: cascade]
+Ref: conversations.garage_id > garages.id [delete: cascade]
+Ref: chat_messages.conversation_id > conversations.id [delete: cascade]
+Ref: chat_messages.sender_user_id > users.id [delete: set null]
+Ref: chat_messages.product_id > inventory_parts.id [delete: set null]
+
+Table orders {
+  id int [pk, increment]
+  order_code varchar(30) [not null, unique, note: 'ORD-2026-00001']
+  customer_user_id int [not null]
+  garage_id int [not null, note: 'the shop or branch']
+  status order_status [not null, default: 'placed']
+  fulfilment varchar(10) [not null, note: 'pickup | delivery']
+  delivery_address varchar(255) [null]
+  delivery_latitude decimal(10,7) [null]
+  delivery_longitude decimal(10,7) [null]
+  contact_phone varchar(30) [not null]
+  customer_note varchar(500) [null]
+  items_total decimal(10,2) [not null]
+  delivery_fee decimal(10,2) [not null, default: 0, note: "the shop's fee when the order was placed"]
+  total_amount decimal(10,2) [not null]
+  payment_method varchar(20) [not null, note: 'cash | online_sandbox']
+  payment_status varchar(10) [not null, default: 'unpaid', note: 'unpaid | paid | refunded']
+  paid_via varchar(20) [null, note: 'card | mobile_banking (online)']
+  payment_reference varchar(120) [null, unique, note: 'SBX-... from the sandbox gateway']
+  paid_at datetime [null]
+  cancel_reason varchar(500) [null]
+  cancelled_by varchar(10) [null, note: 'customer | shop']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  completed_at datetime [null]
+
+  Note: 'Stock is taken when placed and put back when cancelled. Completed only once paid.'
+
+  Indexes {
+    (customer_user_id, created_at) [name: 'idx_orders_customer']
+    (garage_id, status, created_at) [name: 'idx_orders_garage']
+  }
+}
+
+Enum order_status {
+  placed
+  confirmed
+  ready [note: 'ready for pickup']
+  out_for_delivery
+  completed
+  cancelled
+}
+
+Table order_items {
+  id int [pk, increment]
+  order_id int [not null]
+  part_id int [null]
+  name varchar(160) [not null, note: 'copied, so the receipt never changes']
+  unit varchar(20) [not null]
+  unit_price decimal(10,2) [not null, note: 'paid (the sale price if there was one)']
+  original_price decimal(10,2) [not null]
+  quantity int [not null]
+  line_total decimal(10,2) [not null]
+
+  Indexes {
+    order_id [name: 'idx_order_items_order']
+  }
+}
+
+Table order_status_history {
+  id int [pk, increment]
+  order_id int [not null]
+  status varchar(30) [not null]
+  note varchar(500) [null]
+  changed_by_user_id int [null]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (order_id, id) [name: 'idx_order_history']
+  }
+}
+
+Ref: orders.customer_user_id > users.id [delete: cascade]
+Ref: orders.garage_id > garages.id [delete: cascade]
+Ref: order_items.order_id > orders.id [delete: cascade]
+Ref: order_items.part_id > inventory_parts.id [delete: set null]
+Ref: order_status_history.order_id > orders.id [delete: cascade]
+Ref: order_status_history.changed_by_user_id > users.id [delete: set null]
+// inventory_transactions.order_id points at orders.id (kept as a plain indexed column, no foreign key)
+Ref: inventory_transactions.order_id > orders.id
+
+Table roadside_requests {
+  id int [pk, increment]
+  request_code varchar(30) [not null, unique, note: 'RSA-YYYY-NNNNN']
+  customer_user_id int [not null]
+  vehicle_id int [null]
+  problem enum('flat_tyre', 'battery', 'wont_start', 'fuel', 'overheating', 'locked_out', 'accident', 'other') [not null]
+  description varchar(1000) [null]
+  latitude decimal(10,7) [not null]
+  longitude decimal(10,7) [not null]
+  location_note varchar(255) [null, note: 'landmark']
+  contact_phone varchar(30) [not null, note: 'shown to the shop only once it accepts']
+  status enum('open', 'accepted', 'on_the_way', 'arrived', 'completed', 'cancelled') [not null, default: 'open']
+  garage_id int [null, note: 'the branch that accepted']
+  eta_minutes smallint [null]
+  callout_fee decimal(10,2) [null, note: 'copied from the branch when it accepted']
+  final_amount decimal(10,2) [null]
+  work_note varchar(500) [null]
+  payment_status enum('unpaid', 'paid') [not null, default: 'unpaid']
+  payment_method enum('cash', 'online_sandbox') [null]
+  paid_via enum('card', 'mobile_banking') [null]
+  payment_reference varchar(120) [null, unique]
+  paid_at datetime [null]
+  cancel_reason varchar(500) [null]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  accepted_at datetime [null]
+  completed_at datetime [null]
+
+  Indexes {
+    (customer_user_id, created_at) [name: 'idx_roadside_customer']
+    (status, created_at) [name: 'idx_roadside_status']
+    (garage_id, status) [name: 'idx_roadside_garage']
+  }
+}
+
+Table roadside_declines {
+  request_id int [not null]
+  owner_user_id int [not null]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (request_id, owner_user_id) [pk]
+  }
+  Note: 'Shop owners who passed on (or dropped) a request; it stops showing for them.'
+}
+
+Table roadside_history {
+  id int [pk, increment]
+  request_id int [not null]
+  status varchar(30) [not null]
+  note varchar(500) [null]
+  changed_by_user_id int [null]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (request_id, id) [name: 'idx_roadside_history']
+  }
+}
+
+Ref: roadside_requests.customer_user_id > users.id [delete: cascade]
+Ref: roadside_requests.vehicle_id > vehicles.id [delete: set null]
+Ref: roadside_requests.garage_id > garages.id [delete: set null]
+Ref: roadside_declines.request_id > roadside_requests.id [delete: cascade]
+Ref: roadside_declines.owner_user_id > users.id [delete: cascade]
+Ref: roadside_history.request_id > roadside_requests.id [delete: cascade]
+Ref: roadside_history.changed_by_user_id > users.id [delete: set null]
+
+Table service_requests {
+  id int [pk, increment]
+  garage_id int [not null]
+  requested_by_user_id int [null]
+  name varchar(100) [not null]
+  description varchar(500) [null]
+  starting_price decimal(10,2) [not null, note: 'the shop offers it at this price once approved']
+  estimated_minutes int [null]
+  status enum('pending', 'approved', 'rejected', 'withdrawn') [not null, default: 'pending']
+  service_id int [null, note: 'the catalogue service it became, or was matched to']
+  admin_note varchar(500) [null, note: 'reason for rejecting, or a note with the approval']
+  reviewed_by_user_id int [null]
+  reviewed_at datetime [null]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (status, created_at) [name: 'idx_service_requests_status']
+    (garage_id, created_at) [name: 'idx_service_requests_garage']
+  }
+}
+
+Ref: service_requests.garage_id > garages.id [delete: cascade]
+Ref: service_requests.requested_by_user_id > users.id [delete: set null]
+Ref: service_requests.service_id > services.id [delete: set null]
+Ref: service_requests.reviewed_by_user_id > users.id [delete: set null]
+
