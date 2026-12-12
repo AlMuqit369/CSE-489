@@ -12,6 +12,7 @@ import 'services/vehicle_api.dart';
 import 'services/booking_api.dart';
 import 'services/chat_api.dart';
 import 'services/order_api.dart';
+import 'services/roadside_api.dart';
 import 'services/inventory_api.dart';
 import 'services/links.dart';
 import 'services/location_service.dart';
@@ -23,6 +24,7 @@ import 'state/bookings_controller.dart';
 import 'state/cart_controller.dart';
 import 'state/chat_controller.dart';
 import 'state/orders_controller.dart';
+import 'state/roadside_controller.dart';
 import 'state/inventory_controller.dart';
 import 'state/vehicles_controller.dart';
 import 'theme/app_theme.dart';
@@ -61,6 +63,7 @@ void main() {
     productApi: HttpProductApi(client),
     chatApi: HttpChatApi(client),
     orderApi: HttpOrderApi(client),
+    roadsideApi: HttpRoadsideApi(client),
   ));
 }
 
@@ -76,6 +79,8 @@ class SmartVehicleApp extends StatelessWidget {
     required this.productApi,
     required this.chatApi,
     required this.orderApi,
+    required this.roadsideApi,
+    this.roadsideSettings = const RoadsideSettings(),
     this.chatSettings = const ChatSettings(),
     LocationService? location,
     Links? links,
@@ -98,6 +103,8 @@ class SmartVehicleApp extends StatelessWidget {
   final ProductApi productApi;
   final ChatApi chatApi;
   final OrderApi orderApi;
+  final RoadsideApi roadsideApi;
+  final RoadsideSettings roadsideSettings;
   final ChatSettings chatSettings;
   final PhotoPicker photoPicker;
   final LocationService location;
@@ -117,6 +124,12 @@ class SmartVehicleApp extends StatelessWidget {
         Provider<ChatSettings>.value(value: chatSettings),
         Provider<ChatApi>.value(value: chatApi),
         Provider<OrderApi>.value(value: orderApi),
+        Provider<RoadsideApi>.value(value: roadsideApi),
+        Provider<RoadsideSettings>.value(value: roadsideSettings),
+        ChangeNotifierProxyProvider<AuthController, RoadsideController>(
+          create: (_) => RoadsideController(roadsideApi, roadsideSettings),
+          update: (_, auth, controller) => controller!..bindUser(auth.user),
+        ),
         ChangeNotifierProxyProvider<AuthController, CartController>(
           create: (_) => CartController(),
           update: (_, auth, cart) => cart!..bindUser(auth.user),

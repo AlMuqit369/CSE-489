@@ -20,10 +20,12 @@ import 'package:smart_vehicle_service/models/vehicle.dart';
 import 'package:smart_vehicle_service/services/api_client.dart';
 import 'package:smart_vehicle_service/services/garage_api.dart';
 import 'package:smart_vehicle_service/services/inventory_api.dart';
+import 'package:smart_vehicle_service/models/roadside.dart';
 import 'package:smart_vehicle_service/services/links.dart';
 import 'package:smart_vehicle_service/services/location_service.dart';
 import 'package:smart_vehicle_service/services/photo_picker.dart';
 import 'package:smart_vehicle_service/services/product_api.dart';
+import 'package:smart_vehicle_service/services/roadside_api.dart';
 import 'package:smart_vehicle_service/services/vehicle_api.dart';
 
 /// In-memory stand-in for /api/vehicles, with service history and reminders.
@@ -473,12 +475,30 @@ class FakeGarageApi implements GarageApi {
   DeliveryTerms? savedDelivery;
 
   @override
+  Future<Garage> saveRoadside(RoadsideTerms terms) async {
+    savedRoadside = terms;
+    final g = mine!;
+    if (terms.offered && g.location == null) {
+      throw const ApiException('Please fix the highlighted fields.',
+          statusCode: 400, fieldErrors: {'offers_roadside': 'Set your shop location on the map first (Edit profile).'});
+    }
+    final updated = Garage(
+      id: g.id, name: g.name, businessPhone: g.businessPhone, address: g.address, area: g.area, status: g.status,
+      services: g.services, location: g.location, delivery: g.delivery, roadside: terms,
+    );
+    _replaceMine(updated);
+    return updated;
+  }
+
+  RoadsideTerms? savedRoadside;
+
+  @override
   Future<Garage> saveDelivery(DeliveryTerms terms) async {
     savedDelivery = terms;
     final g = mine!;
     final updated = Garage(
       id: g.id, name: g.name, businessPhone: g.businessPhone, address: g.address, area: g.area, status: g.status,
-      services: g.services, location: g.location, delivery: terms,
+      services: g.services, location: g.location, delivery: terms, roadside: g.roadside,
     );
     _replaceMine(updated);
     return updated;
@@ -2412,3 +2432,208 @@ class FakeLinks implements Links {
     return works;
   }
 }
+
+/// Roadside help for tests: requests are kept as API JSON and moved through
+/// the same steps as the server. [shopSide] answers as a shop owner.
+class FakeRoadsideApi implements RoadsideApi {
+  FakeRoadsideApi({this.shopSide = false, List<RoadsideHelper>? helpers, List<Map<String, dynamic>>? requests})
+      : helpers = helpers ?? [const RoadsideHelper(id: 1, name: 'Greenline Auto Care', fee: 500, distanceKm: 2.4)],
+        stored = [...?requests];
+
+  final bool shopSide;
+  List<RoadsideHelper> helpers;
+  final List<Map<String, dynamic>> stored;
+  GeoPoint? lastNear;
+  RoadsideInput? lastInput;
+  int _nextId = 50;
+
+  static const shop = {
+    'id': 1, 'name': 'Greenline Auto Care', 'area': 'Dhanmondi', 'business_phone': '01811111111',
+    'whatsapp_number': '01811111111', 'latitude': 23.7465, 'longitude': 90.376, 'distance_km': 2.4,
+  };
+
+  /// An open request near the owner's branches, as a shop sees it.
+  static Map<String, dynamic> openRequest(int id, {String problem = 'battery', String? note}) => {
+    'id': id,
+    'request_code': 'RSA-2026-${id.toString().padLeft(5, '0')}',
+    'problem': problem,
+    'latitude': 23.7937,
+    'longitude': 90.4066,
+    'location_note': note,
+    'contact_phone': '01712345678',
+    'vehicle': {'make': 'Toyota', 'model': 'Corolla', 'registration_number': 'DHAKA-METRO-GA-11-2233'},
+    'customer': {'name': 'Rahim Uddin'},
+    'status': 'open',
+    'payment': {'status': 'unpaid'},
+    'created_at': DateTime.now().toUtc().toIso8601String(),
+    'branches': [
+      {'id': 1, 'name': 'Greenline Auto Care', 'distance_km': 5.8, 'fee': 500},
+      {'id': 2, 'name': 'Greenline - Uttara', 'distance_km': 9.1, 'fee': 400},
+    ],
+    'history': <Map<String, dynamic>>[
+      {'status': 'open', 'note': 'Battery dead: sent to 2 shops nearby', 'by': 'Rahim Uddin'},
+    ],
+  };
+
+  static const _active = ['open', 'accepted', 'on_the_way', 'arrived'];
+  static const _next = {'accepted': 'on_the_way', 'on_the_way': 'arrived', 'arrived': 'completed'};
+
+  Map<String, dynamic> _actions(Map<String, dynamic> r) {
+    final s = r['status'];
+    final unpaid = (r['payment'] as Map)['status'] == 'unpaid';
+    final billed = ((r['final_amount'] as num?) ?? 0) > 0;
+    if (!shopSide) {
+      return {
+        'can_cancel': ['open', 'accepted', 'on_the_way'].contains(s),
+        'can_pay': s == 'completed' && unpaid && billed,
+      };
+    }
+    return {
+      'can_accept': s == 'open',
+      'can_decline': s == 'open',
+      'next_status': _next[s],
+      'can_release': ['accepted', 'on_the_way'].contains(s),
+      'can_mark_cash': s == 'completed' && unpaid && billed,
+    };
+  }
+
+  RoadsideRequest _out(Map<String, dynamic> r) {
+    final json = {...r, 'actions': _actions(r)};
+    if (shopSide && r['status'] == 'open') json['contact_phone'] = null;
+    return RoadsideRequest.fromJson(json);
+  }
+
+  Map<String, dynamic> _find(int id) =>
+      stored.firstWhere((r) => r['id'] == id, orElse: () => throw const ApiException('Request not found.', statusCode: 404));
+
+  void _note(Map<String, dynamic> r, String note) =>
+      (r['history'] as List).add({'status': r['status'], 'note': note, 'by': shopSide ? 'Greenline' : 'Alex Morgan'});
+
+  @override
+  Future<List<RoadsideHelper>> nearby(GeoPoint at) async {
+    lastNear = at;
+    return helpers;
+  }
+
+  @override
+  Future<RoadsideList> list({bool done = false}) async {
+    final shown = stored.where((r) => _active.contains(r['status']) != done).toList().reversed;
+    return RoadsideList(
+      requests: shown.map(_out).toList(),
+      openCount: shopSide ? stored.where((r) => r['status'] == 'open').length : 0,
+      activeCount: stored.where((r) => (shopSide ? _active.skip(1) : _active).contains(r['status'])).length,
+    );
+  }
+
+  @override
+  Future<RoadsideRequest> get(int id) async => _out(_find(id));
+
+  @override
+  Future<RoadsideRequest> create(RoadsideInput input) async {
+    lastInput = input;
+    if (helpers.isEmpty) throw const ApiException('No shop near you offers roadside help right now.', statusCode: 409);
+    if (stored.any((r) => _active.contains(r['status']))) {
+      throw const ApiException('You already have a request open.', statusCode: 409);
+    }
+    final id = _nextId++;
+    final r = <String, dynamic>{
+      'id': id,
+      'request_code': 'RSA-2026-000$id',
+      'problem': input.problem.apiValue,
+      'description': input.description,
+      'latitude': input.location.latitude,
+      'longitude': input.location.longitude,
+      'location_note': input.locationNote,
+      'contact_phone': input.contactPhone,
+      'customer': {'name': 'Alex Morgan'},
+      'status': 'open',
+      'payment': {'status': 'unpaid'},
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'history': <Map<String, dynamic>>[
+        {'status': 'open', 'note': '${input.problem.label}: sent to ${helpers.length} shops nearby', 'by': 'Alex Morgan'},
+      ],
+    };
+    stored.add(r);
+    return _out(r);
+  }
+
+  /// The shop accepting (customer-side tests call this to move a request on).
+  void shopAccepts(int id, {int eta = 20}) {
+    final r = _find(id);
+    r['status'] = 'accepted';
+    r['garage'] = shop;
+    r['eta_minutes'] = eta;
+    r['callout_fee'] = 500;
+    r['accepted_at'] = DateTime.now().toUtc().toIso8601String();
+    (r['history'] as List).add({'status': 'accepted', 'note': 'Greenline Auto Care accepted: about $eta min away'});
+  }
+
+  /// The shop moving a request on (customer-side tests).
+  void shopSets(int id, String status, {double? amount}) {
+    final r = _find(id);
+    r['status'] = status;
+    if (amount != null) r['final_amount'] = amount;
+  }
+
+  @override
+  Future<RoadsideRequest> accept(int id, {int? garageId, required int etaMinutes}) async {
+    final r = _find(id);
+    if (r['status'] != 'open') throw const ApiException('Another shop has already taken this request.', statusCode: 409);
+    final branch = (r['branches'] as List).cast<Map<String, dynamic>>().firstWhere((b) => b['id'] == (garageId ?? 1));
+    r['status'] = 'accepted';
+    r['garage'] = {...shop, 'id': branch['id'], 'name': branch['name']};
+    r['eta_minutes'] = etaMinutes;
+    r['callout_fee'] = branch['fee'];
+    r['branches'] = <Map<String, dynamic>>[];
+    _note(r, '${branch['name']} accepted: about $etaMinutes min away');
+    return _out(r);
+  }
+
+  @override
+  Future<void> decline(int id) async => stored.remove(_find(id));
+
+  @override
+  Future<RoadsideRequest> setStatus(int id, RoadsideStatus status,
+      {String? reason, double? amount, String? workNote, bool cashReceived = false}) async {
+    final r = _find(id);
+    if (status == RoadsideStatus.cancelled) {
+      r['status'] = 'cancelled';
+      r['cancel_reason'] = reason;
+      _note(r, 'Cancelled by the customer');
+    } else if (status == RoadsideStatus.completed) {
+      r['status'] = 'completed';
+      r['final_amount'] = amount;
+      r['work_note'] = workNote;
+      if (cashReceived) r['payment'] = {'status': 'paid', 'method': 'cash'};
+      _note(r, 'Done. Charged ৳${amount!.toStringAsFixed(0)}${cashReceived ? ', paid in cash' : ''}');
+    } else {
+      r['status'] = status.apiValue;
+      _note(r, status.label);
+    }
+    return _out(r);
+  }
+
+  @override
+  Future<void> release(int id, String reason) async {
+    final r = _find(id);
+    stored.remove(r); // the owner who dropped it does not see it again
+  }
+
+  @override
+  Future<RoadsideRequest> cashReceived(int id) async {
+    final r = _find(id);
+    r['payment'] = {'status': 'paid', 'method': 'cash'};
+    _note(r, 'Cash received');
+    return _out(r);
+  }
+
+  @override
+  Future<RoadsideRequest> pay(int id, OnlinePayVia via, {bool simulateFailure = false}) async {
+    final r = _find(id);
+    if (simulateFailure) throw const ApiException('The payment was declined (sandbox). Nothing was charged; try again.', statusCode: 402);
+    r['payment'] = {'status': 'paid', 'method': 'online_sandbox', 'paid_via': via.apiValue, 'reference': 'SBX-TEST01'};
+    _note(r, 'Paid online (sandbox, SBX-TEST01)');
+    return _out(r);
+  }
+}
+

@@ -190,6 +190,9 @@ Table garages {
   offers_delivery boolean [not null, default: false, note: 'delivers shop orders']
   delivery_fee decimal(10,2) [not null, default: 0]
   delivery_radius_km decimal(5,1) [null, note: 'null = no distance limit']
+  offers_roadside boolean [not null, default: false]
+  roadside_radius_km decimal(5,1) [not null, default: 10, note: 'how far the branch goes out to breakdowns']
+  roadside_fee decimal(10,2) [not null, default: 0, note: 'call-out fee; the work is charged on top']
   created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
   updated_at datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'ON UPDATE CURRENT_TIMESTAMP']
 
@@ -793,3 +796,70 @@ Ref: order_status_history.order_id > orders.id [delete: cascade]
 Ref: order_status_history.changed_by_user_id > users.id [delete: set null]
 // inventory_transactions.order_id points at orders.id (kept as a plain indexed column, no foreign key)
 Ref: inventory_transactions.order_id > orders.id
+
+Table roadside_requests {
+  id int [pk, increment]
+  request_code varchar(30) [not null, unique, note: 'RSA-YYYY-NNNNN']
+  customer_user_id int [not null]
+  vehicle_id int [null]
+  problem enum('flat_tyre', 'battery', 'wont_start', 'fuel', 'overheating', 'locked_out', 'accident', 'other') [not null]
+  description varchar(1000) [null]
+  latitude decimal(10,7) [not null]
+  longitude decimal(10,7) [not null]
+  location_note varchar(255) [null, note: 'landmark']
+  contact_phone varchar(30) [not null, note: 'shown to the shop only once it accepts']
+  status enum('open', 'accepted', 'on_the_way', 'arrived', 'completed', 'cancelled') [not null, default: 'open']
+  garage_id int [null, note: 'the branch that accepted']
+  eta_minutes smallint [null]
+  callout_fee decimal(10,2) [null, note: 'copied from the branch when it accepted']
+  final_amount decimal(10,2) [null]
+  work_note varchar(500) [null]
+  payment_status enum('unpaid', 'paid') [not null, default: 'unpaid']
+  payment_method enum('cash', 'online_sandbox') [null]
+  paid_via enum('card', 'mobile_banking') [null]
+  payment_reference varchar(120) [null, unique]
+  paid_at datetime [null]
+  cancel_reason varchar(500) [null]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  accepted_at datetime [null]
+  completed_at datetime [null]
+
+  Indexes {
+    (customer_user_id, created_at) [name: 'idx_roadside_customer']
+    (status, created_at) [name: 'idx_roadside_status']
+    (garage_id, status) [name: 'idx_roadside_garage']
+  }
+}
+
+Table roadside_declines {
+  request_id int [not null]
+  owner_user_id int [not null]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (request_id, owner_user_id) [pk]
+  }
+  Note: 'Shop owners who passed on (or dropped) a request; it stops showing for them.'
+}
+
+Table roadside_history {
+  id int [pk, increment]
+  request_id int [not null]
+  status varchar(30) [not null]
+  note varchar(500) [null]
+  changed_by_user_id int [null]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (request_id, id) [name: 'idx_roadside_history']
+  }
+}
+
+Ref: roadside_requests.customer_user_id > users.id [delete: cascade]
+Ref: roadside_requests.vehicle_id > vehicles.id [delete: set null]
+Ref: roadside_requests.garage_id > garages.id [delete: set null]
+Ref: roadside_declines.request_id > roadside_requests.id [delete: cascade]
+Ref: roadside_declines.owner_user_id > users.id [delete: cascade]
+Ref: roadside_history.request_id > roadside_requests.id [delete: cascade]
+Ref: roadside_history.changed_by_user_id > users.id [delete: set null]

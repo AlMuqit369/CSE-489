@@ -1,5 +1,6 @@
 import 'geo.dart';
 import 'order.dart';
+import 'roadside.dart';
 
 /// An entry in the platform's service catalogue (e.g. "Oil & filter change").
 class ServiceCategory {
@@ -88,6 +89,7 @@ class Garage {
     this.location,
     this.distanceKm,
     this.delivery = const DeliveryTerms.none(),
+    this.roadside = const RoadsideTerms.none(),
   });
 
   final int id;
@@ -119,6 +121,9 @@ class Garage {
   /// Home delivery of shop orders.
   final DeliveryTerms delivery;
 
+  /// Going out to cars that broke down.
+  final RoadsideTerms roadside;
+
   String? get distanceLabel => distanceKm == null ? null : '${formatDistance(distanceKm!)} away';
 
   bool get hasReviews => reviewCount > 0;
@@ -142,7 +147,7 @@ class Garage {
     id: id, name: name, businessPhone: businessPhone, address: address, status: status, description: description,
     email: email, whatsappNumber: whatsappNumber, area: area, opensAt: opensAt, closesAt: closesAt,
     averageRating: averageRating, reviewCount: reviewCount, statusNote: statusNote, services: services,
-    location: location, distanceKm: km, delivery: delivery,
+    location: location, distanceKm: km, delivery: delivery, roadside: roadside,
   );
 
   factory Garage.fromJson(Map<String, dynamic> json) {
@@ -167,6 +172,7 @@ class Garage {
       location: lat == null || lng == null ? null : GeoPoint(lat, lng),
       distanceKm: (json['distance_km'] as num?)?.toDouble(),
       delivery: DeliveryTerms.fromJson(json),
+      roadside: RoadsideTerms.fromJson(json),
       services: (json['services'] as List? ?? const [])
           .map((s) => OfferedService.fromJson(s as Map<String, dynamic>))
           .toList(),

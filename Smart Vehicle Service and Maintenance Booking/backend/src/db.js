@@ -48,6 +48,9 @@ const ADDED_COLUMNS = [
   ['garages', 'offers_delivery', 'BOOLEAN NOT NULL DEFAULT FALSE AFTER review_count'],
   ['garages', 'delivery_fee', 'DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER offers_delivery'],
   ['garages', 'delivery_radius_km', 'DECIMAL(5,1) NULL AFTER delivery_fee'],
+  ['garages', 'offers_roadside', 'BOOLEAN NOT NULL DEFAULT FALSE AFTER delivery_radius_km'],
+  ['garages', 'roadside_radius_km', 'DECIMAL(5,1) NOT NULL DEFAULT 10 AFTER offers_roadside'],
+  ['garages', 'roadside_fee', 'DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER roadside_radius_km'],
   ['inventory_transactions', 'order_id', 'INT NULL AFTER note, ADD KEY idx_stock_order (order_id)'],
 ];
 

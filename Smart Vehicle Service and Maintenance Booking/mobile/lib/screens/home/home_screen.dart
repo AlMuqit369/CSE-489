@@ -10,6 +10,10 @@ import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
 import '../../state/chat_controller.dart';
 import '../../state/orders_controller.dart';
+import '../../state/roadside_controller.dart';
+import '../roadside/request_help_screen.dart';
+import '../roadside/roadside_list_screen.dart';
+import '../roadside/roadside_request_screen.dart';
 import '../orders/orders_screen.dart';
 import '../chat/chats_screen.dart';
 import '../../state/inventory_controller.dart';
@@ -153,6 +157,24 @@ class HomeScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final current = context.watch<RoadsideController>().current;
+              return _ActionTile(
+                key: const Key('home-roadside'),
+                icon: current == null ? Icons.sos : current.problem.icon,
+                color: AppColors.error,
+                label: current == null
+                    ? "Car broke down? Get roadside help"
+                    : 'Roadside help: ${current.status.label.toLowerCase()}'
+                        '${current.shop == null ? '' : ' · ${current.shop!.name}'}',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => current == null
+                      ? const RequestHelpScreen()
+                      : RoadsideRequestScreen(requestId: current.id, initial: current),
+                )),
+              );
+            }),
+            const SizedBox(height: 12),
             _ActionTile(
               key: const Key('home-shop'),
               icon: Icons.shopping_bag_outlined,
@@ -180,6 +202,22 @@ class HomeScreen extends StatelessWidget {
                     ? 'No new booking requests'
                     : '$requests new booking request${requests == 1 ? '' : 's'}',
                 onTap: () => onShortcut?.call(HomeShortcut.bookings),
+              );
+            }),
+            const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final roadside = context.watch<RoadsideController>();
+              final open = roadside.openCount;
+              final jobs = roadside.activeCount;
+              return _ActionTile(
+                key: const Key('home-roadside-requests'),
+                icon: Icons.car_crash_outlined,
+                color: open > 0 ? AppColors.error : null,
+                label: [
+                  open == 0 ? 'Roadside requests' : '$open roadside request${open == 1 ? '' : 's'} near you',
+                  if (jobs > 0) '$jobs in progress',
+                ].join(' · '),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RoadsideListScreen())),
               );
             }),
             const SizedBox(height: 12),
@@ -419,9 +457,10 @@ class _VehicleSnapshot extends StatelessWidget {
 }
 
 class _ActionTile extends StatelessWidget {
-  const _ActionTile({super.key, required this.icon, required this.label, required this.onTap});
+  const _ActionTile({super.key, required this.icon, required this.label, required this.onTap, this.color});
 
   final IconData icon;
+  final Color? color;
   final String label;
   final VoidCallback onTap;
 
@@ -431,7 +470,7 @@ class _ActionTile extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          Icon(icon, color: AppColors.primary),
+          Icon(icon, color: color ?? AppColors.primary),
           const SizedBox(width: 10),
           Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600))),
           const Icon(Icons.chevron_right, color: AppColors.muted),

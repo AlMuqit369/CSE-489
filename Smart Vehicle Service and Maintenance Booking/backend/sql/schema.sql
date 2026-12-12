@@ -72,6 +72,11 @@ CREATE TABLE IF NOT EXISTS garages (
   offers_delivery    BOOLEAN       NOT NULL DEFAULT FALSE,
   delivery_fee       DECIMAL(10,2) NOT NULL DEFAULT 0,
   delivery_radius_km DECIMAL(5,1)  NULL,
+  -- Roadside help: the shop goes out to cars that cannot reach it, within
+  -- roadside_radius_km, for a call-out fee (the work is charged on top).
+  offers_roadside    BOOLEAN       NOT NULL DEFAULT FALSE,
+  roadside_radius_km DECIMAL(5,1)  NOT NULL DEFAULT 10,
+  roadside_fee       DECIMAL(10,2) NOT NULL DEFAULT 0,
   created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -629,4 +634,76 @@ CREATE TABLE IF NOT EXISTS order_status_history (
   KEY idx_order_history (order_id, id),
   CONSTRAINT fk_order_history_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
   CONSTRAINT fk_order_history_user FOREIGN KEY (changed_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Feature: Roadside help ---------------------------------------------------------
+-- A customer whose car cannot reach a shop shares their location and the
+-- problem. Every verified shop that offers roadside help within its range sees
+-- the request; the first to accept gets it (with an ETA), drives there, does
+-- the work and records the amount. The customer pays cash (the shop marks it)
+-- or online through the SANDBOX gateway (test mode, no real money).
+--
+--   open -> accepted -> on_the_way -> arrived -> completed
+--   open | accepted | on_the_way -> cancelled (by the customer)
+--   accepted | on_the_way -> open again if the shop has to drop it
+
+CREATE TABLE IF NOT EXISTS roadside_requests (
+  id                INT           NOT NULL AUTO_INCREMENT,
+  request_code      VARCHAR(30)   NOT NULL,
+  customer_user_id  INT           NOT NULL,
+  vehicle_id        INT           NULL,
+  problem           ENUM('flat_tyre', 'battery', 'wont_start', 'fuel', 'overheating', 'locked_out', 'accident', 'other') NOT NULL,
+  description       VARCHAR(1000) NULL,
+  latitude          DECIMAL(10,7) NOT NULL,
+  longitude         DECIMAL(10,7) NOT NULL,
+  location_note     VARCHAR(255)  NULL, -- landmark, road, which side
+  contact_phone     VARCHAR(30)   NOT NULL,
+  status            ENUM('open', 'accepted', 'on_the_way', 'arrived', 'completed', 'cancelled') NOT NULL DEFAULT 'open',
+  garage_id         INT           NULL, -- the shop that accepted
+  eta_minutes       SMALLINT      NULL,
+  callout_fee       DECIMAL(10,2) NULL, -- the shop's fee when it accepted
+  final_amount      DECIMAL(10,2) NULL, -- what the shop charged in total
+  work_note         VARCHAR(500)  NULL, -- what the shop did
+  payment_status    ENUM('unpaid', 'paid') NOT NULL DEFAULT 'unpaid',
+  payment_method    ENUM('cash', 'online_sandbox') NULL,
+  paid_via          ENUM('card', 'mobile_banking') NULL,
+  payment_reference VARCHAR(120)  NULL,
+  paid_at           DATETIME      NULL,
+  cancel_reason     VARCHAR(500)  NULL,
+  created_at        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  accepted_at       DATETIME      NULL,
+  completed_at      DATETIME      NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_roadside_code (request_code),
+  UNIQUE KEY uq_roadside_payment (payment_reference),
+  KEY idx_roadside_customer (customer_user_id, created_at),
+  KEY idx_roadside_status (status, created_at),
+  KEY idx_roadside_garage (garage_id, status),
+  CONSTRAINT fk_roadside_customer FOREIGN KEY (customer_user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_roadside_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles (id) ON DELETE SET NULL,
+  CONSTRAINT fk_roadside_garage FOREIGN KEY (garage_id) REFERENCES garages (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Shop owners who passed on an open request (it stops showing for them).
+CREATE TABLE IF NOT EXISTS roadside_declines (
+  request_id    INT      NOT NULL,
+  owner_user_id INT      NOT NULL,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (request_id, owner_user_id),
+  CONSTRAINT fk_roadside_declines_request FOREIGN KEY (request_id) REFERENCES roadside_requests (id) ON DELETE CASCADE,
+  CONSTRAINT fk_roadside_declines_owner FOREIGN KEY (owner_user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS roadside_history (
+  id                 INT          NOT NULL AUTO_INCREMENT,
+  request_id         INT          NOT NULL,
+  status             VARCHAR(30)  NOT NULL,
+  note               VARCHAR(500) NULL,
+  changed_by_user_id INT          NULL,
+  created_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_roadside_history (request_id, id),
+  CONSTRAINT fk_roadside_history_request FOREIGN KEY (request_id) REFERENCES roadside_requests (id) ON DELETE CASCADE,
+  CONSTRAINT fk_roadside_history_user FOREIGN KEY (changed_by_user_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

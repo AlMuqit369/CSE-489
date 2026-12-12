@@ -252,6 +252,24 @@ Owner endpoints (`/garages/mine/*`, `/bookings`, `/inventory`) work on the branc
 | POST | `/api/orders/:id/pay` `{method: card\|mobile_banking, simulate: success\|failure}` (sandbox) | customer |
 | PUT | `/api/garages/mine/delivery` `{offers_delivery, delivery_fee, delivery_radius_km}` | garage owner |
 
+**Feature 16 – Roadside help: the shop comes to a car that broke down**
+- **Customers** whose car can't reach a shop tap **Car broke down? Get roadside help** on Home, choose what's wrong (flat tyre, battery, won't start, out of fuel, overheating, locked out, accident / towing, other), share their location (GPS, or pick it on the map), add a landmark, the vehicle and a note. Before sending they see which shops can come, how far away they are and each shop's **call-out fee**. Every shop in range gets the request; the first to accept takes it. The request page refreshes by itself and shows who is coming, the ETA and distance, both on a map, with **Call** and **Message** buttons. Customers can cancel until the shop arrives. When the job is done they see the bill and pay **online (sandbox)** or in cash. Past requests are under the history icon.
+- **Garage owners** see *N roadside requests near you* on Home. A request shows the problem, landmark, car and distance from each of their branches; the customer's phone and number plate are shown only once they accept. They choose the branch and how many minutes they need, then **Accept** (or **Not this one** to hide it). They move the job on (**I'm on the way** → **I've arrived** → **Finish the job** with the total charged, what was done and whether cash was paid), get **Directions** and **Call** the customer. If they can't come after all, they give a reason and the request goes back to the other shops. In *My garage → Roadside help* each branch turns this on and sets its range (km) and call-out fee, with no admin approval (the branch must be on the map).
+- **Matching**: a shop sees a request if it is verified, offers roadside help, and the car is within its range. Accepting locks the request, so two shops cannot both take it, and a customer has only one request open at a time.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| GET | `/api/roadside/nearby?lat=&lng=` → shops that can come, nearest first | customer |
+| POST | `/api/roadside` `{problem, latitude, longitude, location_note, description, vehicle_id, contact_phone}` | customer |
+| GET | `/api/roadside?status=active\|done` → requests and counts (`open`, `active`) | customer, garage owner |
+| GET | `/api/roadside/:id` → details, history and what you can do next | customer, garage owner |
+| POST | `/api/roadside/:id/accept` `{garage_id, eta_minutes}` | garage owner |
+| POST | `/api/roadside/:id/decline` | garage owner |
+| POST | `/api/roadside/:id/status` `{status: on_the_way\|arrived\|completed\|open\|cancelled, amount, work_note, cash_received, reason}` | garage owner (customer: cancel) |
+| POST | `/api/roadside/:id/cash-received` | garage owner |
+| POST | `/api/roadside/:id/pay` `{method: card\|mobile_banking, simulate: success\|failure}` (sandbox) | customer |
+| PUT | `/api/garages/mine/roadside` `{offers_roadside, roadside_radius_km, roadside_fee}` | garage owner |
+
 ## 1. Start MySQL (XAMPP)
 
 1. Install XAMPP from https://www.apachefriends.org/download.html

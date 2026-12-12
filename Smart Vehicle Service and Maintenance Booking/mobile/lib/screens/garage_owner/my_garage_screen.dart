@@ -12,6 +12,7 @@ import '../orders/order_widgets.dart';
 import 'delivery_settings_screen.dart';
 import 'garage_profile_form_screen.dart';
 import 'garage_services_screen.dart';
+import 'roadside_settings_screen.dart';
 import '../reviews/garage_reviews_screen.dart';
 import '../reviews/review_widgets.dart';
 import 'mechanics_screen.dart';
@@ -268,6 +269,37 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
                       const Text('Customer reviews', style: TextStyle(fontWeight: FontWeight.w600)),
                       const SizedBox(height: 2),
                       RatingBadge(average: g.averageRating, count: g.reviewCount),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: AppColors.muted),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          AppCard(
+            key: const Key('garage-roadside'),
+            onTap: () async {
+              final saved = await Navigator.of(context).push<Garage>(MaterialPageRoute(
+                builder: (_) => RoadsideSettingsScreen(garage: g),
+              ));
+              if (saved != null && mounted) _load();
+            },
+            child: Row(
+              children: [
+                const Icon(Icons.car_crash_outlined, color: AppColors.primary),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Roadside help', style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text(
+                        g.roadside.offered
+                            ? 'Up to ${g.roadside.radiusKm.toStringAsFixed(g.roadside.radiusKm % 1 == 0 ? 0 : 1)} km · call-out ${formatBdt(g.roadside.fee)}'
+                            : 'Off: turn on to go out to breakdowns',
+                        style: const TextStyle(color: AppColors.muted),
+                      ),
                     ],
                   ),
                 ),

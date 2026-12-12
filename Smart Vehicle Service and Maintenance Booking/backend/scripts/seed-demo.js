@@ -18,6 +18,7 @@
  * Greenline's inventory (one low on stock, one out of stock). Four of the parts,
  * and a car shampoo at the Uttara branch, are listed in the shop (two on sale).
  * Greenline delivers shop orders (৳80, up to 15 km); Uttara is pickup only.
+ * Both branches offer roadside help (Dhanmondi 12 km / ৳500, Uttara 8 km / ৳400).
  */
 const bcrypt = require('bcryptjs');
 const { initDatabase } = require('../src/db');
@@ -125,6 +126,11 @@ async function main() {
     'UPDATE garages SET offers_delivery = TRUE, delivery_fee = 80, delivery_radius_km = 15 WHERE id = ?',
     [garage.id],
   );
+  // Both Greenline branches go out to roadside breakdowns (see below for Uttara).
+  await db.query(
+    'UPDATE garages SET offers_roadside = TRUE, roadside_radius_km = 12, roadside_fee = 500 WHERE id = ?',
+    [garage.id],
+  );
 
   // A second, verified branch of the same owner, for the map and branch switching.
   const branch = await upsertGarage(ids.owner, {
@@ -132,6 +138,10 @@ async function main() {
     whatsapp: '01811111112', address: 'House 9, Sector 7, Uttara', area: 'Uttara',
     lat: 23.8728, lng: 90.3984, hours: { opens_at: '08:00', closes_at: '20:00' },
   }, { verified: true });
+  await db.query(
+    'UPDATE garages SET offers_roadside = TRUE, roadside_radius_km = 8, roadside_fee = 400 WHERE id = ?',
+    [branch.id],
+  );
   for (const [name, price, minutes] of [['Car wash', 600, 45], ['Oil & filter change', 2600, 45]]) {
     await db.query(
       `INSERT IGNORE INTO garage_services (garage_id, service_id, starting_price, estimated_minutes, is_available)

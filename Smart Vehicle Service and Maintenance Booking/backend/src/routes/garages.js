@@ -151,6 +151,28 @@ router.put('/mine/delivery', requireRole('garage_owner'), async (req, res) => {
   return res.json({ garage: await garageResponse(rows[0]) });
 });
 
+// PUT /api/garages/mine/roadside  body: { offers_roadside, roadside_radius_km, roadside_fee }
+// Roadside help for the branch being worked on. It needs the branch on the map.
+router.put('/mine/roadside', requireRole('garage_owner'), async (req, res) => {
+  const garage = await findGarageByOwner(req.auth);
+  if (!garage) return res.status(404).json({ message: 'Set up your garage first.' });
+  const body = req.body || {};
+  const offers = body.offers_roadside === true;
+  const radius = body.roadside_radius_km === undefined || body.roadside_radius_km === '' ? 10 : Number(body.roadside_radius_km);
+  const fee = body.roadside_fee === undefined || body.roadside_fee === null || body.roadside_fee === '' ? 0 : Number(body.roadside_fee);
+  const errors = {};
+  if (!Number.isFinite(radius) || radius < 1 || radius > 100) errors.roadside_radius_km = 'Enter 1 to 100 km.';
+  if (!Number.isFinite(fee) || fee < 0 || fee > 20000) errors.roadside_fee = 'Enter a fee from 0 to 20,000.';
+  if (offers && garage.latitude == null) errors.offers_roadside = 'Set your shop location on the map first (Edit profile).';
+  if (Object.keys(errors).length) return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+  await getPool().query(
+    'UPDATE garages SET offers_roadside = ?, roadside_radius_km = ?, roadside_fee = ? WHERE id = ?',
+    [offers, Math.round(radius * 10) / 10, Math.round(fee * 100) / 100, garage.id],
+  );
+  const [rows] = await getPool().query('SELECT * FROM garages WHERE id = ?', [garage.id]);
+  return res.json({ garage: await garageResponse(rows[0]) });
+});
+
 // PUT /api/garages/mine/services  body: { services: [{ service_id, starting_price, estimated_minutes, is_available }] }
 // Replaces the whole list in one transaction. Existing rows are updated in
 // place (not deleted and re-inserted) so bookings keep pointing at them.

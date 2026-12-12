@@ -34,6 +34,9 @@ function toGarage(row, services = []) {
     offers_delivery: Boolean(row.offers_delivery),
     delivery_fee: Number(row.delivery_fee || 0),
     delivery_radius_km: row.delivery_radius_km == null ? null : Number(row.delivery_radius_km),
+    offers_roadside: Boolean(row.offers_roadside),
+    roadside_radius_km: Number(row.roadside_radius_km ?? 10),
+    roadside_fee: Number(row.roadside_fee || 0),
     created_at: row.created_at,
     services,
   };
