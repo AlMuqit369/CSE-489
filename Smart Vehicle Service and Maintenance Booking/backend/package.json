@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "seed:demo": "node scripts/seed-demo.js",
+    "seed:dhaka": "node scripts/seed-demo.js && node scripts/seed-dhaka.js",
     "create:admin": "node scripts/create-admin.js"
   },
   "engines": {

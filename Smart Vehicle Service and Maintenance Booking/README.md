@@ -338,6 +338,49 @@ in and book, or review the garage as the admin, right away.
 The logins (email or phone + password) are listed at the top of
 `backend/scripts/seed-demo.js`. Running it again resets those passwords.
 
+### Dhaka demo data
+
+For a fuller demonstration, add a realistic Dhaka marketplace on top of the demo accounts:
+
+```powershell
+cd backend
+npm run seed:dhaka
+```
+
+This runs `seed:demo` first. It then adds the following:
+- **8 verified shops** at real Dhaka locations: Tejgaon, Mirpur 10, Gulshan 2, Bashundhara R/A,
+  Motijheel, Dholaikhal (Old Dhaka), Mohakhali and Badda. Each has its own services, prices,
+  opening hours, delivery and roadside settings.
+- **2 waiting for approval:** a new shop in Jatrabari, and a new Mirpur DOHS branch of Tejgaon Auto Hub.
+- **22 shop listings** of real products.
+- **4 customers** with Dhaka-registered cars (Axio, Premio, Vezel, Noah).
+- **12 finished bookings with reviews,** so shops show ratings, plus **2 upcoming bookings.**
+
+The logins are listed at the top of `backend/scripts/seed-dhaka.js` (password `Demo1234`).
+The script is safe to run again.
+
+**What is real and what is not.** The shop names, people and phone numbers (`017000001xx`/`2xx`) are
+made up, so the Call and WhatsApp buttons never reach a real business. The places and map positions,
+the car models, and the product brands are real. Product prices are what Bangladeshi online shops listed
+(checked December 2026; some listings are older, so prices may have moved):
+
+| Product | Price used (৳) | Source |
+|---|---|---|
+| Mobil Super Friction Fighter 5W-30, 4 L | 3,060 (sale 2,907) | [Othoba](https://othoba.com/mobil-super-friction-fighter-5w-30-synthetic-technology-car-engine-oil-4-liter-mobil-mjl-bd-517875) |
+| Mobil 1 5W-30, 4 L | 7,440 (sale 7,190) | [Othoba](https://othoba.com/mobil-1-5w-30-full-synthetic-car-engine-oil-4-liter-mobil-mjl-bd-517882) |
+| Shell Helix HX3 20W-50, 1 L | 440 | [BikeBD](https://www.bikebd.com/motorcycle/shell-helix-hx3-20w50) |
+| Hamko NS40ZL 35Ah battery | 5,500 | [BDStall](https://www.bdstall.com/details/hamko-ns40zl-35amp-premium-low-maintenance-battery-95352/) |
+| Hamko NS60L 45Ah battery | 8,000 | [BDStall](https://www.bdstall.com/listingDetail/index/12996) |
+| Dunlop 185/65 R15 tyre | 10,200 | [Rahimafrooz eStore](https://www.estore.rahimafrooz.com/18565r15) |
+| Brembo front brake pads P83106N | 6,000 (sale 5,500) | [Oil House](https://oilhouse.com.bd/product/brembo-front-brake-pad-p83106n-for-toyota/) |
+| Motocare snow foam 500 ml / 5 L | 250 / 850 | [BikeBD](https://bikebd.com/motorcycle/premium-snow-foam-car-bike-wash-shampoo-500-ml) |
+| Flamingo foam cleaner | 350 | [BikeBD](https://www.bikebd.com/motorcycle/flamingo-foam-cleaner) |
+
+The car wash prices (express ৳600, premium ৳1,400) follow a Dhaka car-care service reported by
+[The Business Standard](https://www.tbsnews.net/features/panorama/naspro-disinfecting-company-turned-car-servicing-company-742646).
+Other service prices are typical estimates, because Dhaka garages rarely publish their rates.
+The shops' cost prices (what they pay) are also estimates.
+
 ## 3. Run the app (Android Studio)
 
 1. Open the `mobile` folder in Android Studio (Flutter plugin installed).
