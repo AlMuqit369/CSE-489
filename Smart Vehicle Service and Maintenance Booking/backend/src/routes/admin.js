@@ -4,6 +4,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { validateService } = require('../validation');
 const { toGarage, servicesFor } = require('../garageData');
 const { logAction, readNote } = require('../audit');
+const { loadServiceRequests } = require('../serviceRequests');
 
 // Admin panel: platform overview, garage verification, user management,
 // the service catalogue and the audit log. Admin accounts are not
@@ -131,7 +132,9 @@ router.get('/overview', async (req, res) => {
        FROM bookings`,
   );
   const [[services]] = await db.query(
-    'SELECT COUNT(*) AS total, COALESCE(SUM(is_active), 0) AS active FROM services',
+    `SELECT COUNT(*) AS total, COALESCE(SUM(is_active), 0) AS active,
+            (SELECT COUNT(*) FROM service_requests WHERE status = 'pending') AS requests
+       FROM services`,
   );
 
   const garages = Object.fromEntries(GARAGE_STATUSES.map((s) => [s, 0]));
@@ -156,7 +159,7 @@ router.get('/overview', async (req, res) => {
       active: Number(bookings.active),
       completed: Number(bookings.completed),
     },
-    services: { total: Number(services.total), active: Number(services.active) },
+    services: { total: Number(services.total), active: Number(services.active), pending_requests: Number(services.requests) },
     recent_activity: await auditEntries(db, { limit: 5 }),
   });
 });
@@ -362,6 +365,129 @@ const duplicateName = (res) =>
     message: 'A service with this name already exists.',
     errors: { name: 'A service with this name already exists.' },
   });
+
+// GET /api/admin/service-requests?status=pending|approved|rejected|all   -> { requests, pending }
+// New services shops asked for. Pending ones come oldest first (answer in order).
+router.get('/service-requests', async (req, res) => {
+  const db = getPool();
+  const status = ['pending', 'approved', 'rejected', 'withdrawn'].includes(req.query.status) ? req.query.status : 'pending';
+  let requests = await loadServiceRequests(db, 'r.status = ?', [status]);
+  if (status === 'pending') requests = requests.reverse();
+  const [[{ n }]] = await db.query("SELECT COUNT(*) AS n FROM service_requests WHERE status = 'pending'");
+  res.json({ requests, pending: Number(n) });
+});
+
+// POST /api/admin/service-requests/:id/approve
+// body: { service_id }                 the shop's service already exists under another name
+//    or { name, description, note }    add it to the catalogue (name may be tidied)
+// Either way the shop then offers it at the price it asked with.
+router.post('/service-requests/:id/approve', async (req, res) => {
+  const body = req.body || {};
+  const conn = await getPool().getConnection();
+  try {
+    await conn.beginTransaction();
+    const [rows] = await conn.query('SELECT * FROM service_requests WHERE id = ? FOR UPDATE', [Number(req.params.id)]);
+    const request = rows[0];
+    if (!request) {
+      await conn.rollback();
+      return res.status(404).json({ message: 'Request not found.' });
+    }
+    if (request.status !== 'pending') {
+      await conn.rollback();
+      return res.status(409).json({ message: `This request was already ${request.status}.` });
+    }
+    let serviceId;
+    let serviceName;
+    let action;
+    if (body.service_id != null && body.service_id !== '') {
+      const [found] = await conn.query('SELECT id, name, is_active FROM services WHERE id = ?', [Number(body.service_id)]);
+      if (!found.length) {
+        await conn.rollback();
+        return res.status(400).json({ message: 'Choose a service from the list.', errors: { service_id: 'Choose a service from the list.' } });
+      }
+      serviceId = found[0].id;
+      serviceName = found[0].name;
+      action = 'service_request_matched';
+      // Matching to a hidden service makes it visible again.
+      if (!found[0].is_active) await conn.query('UPDATE services SET is_active = 1 WHERE id = ?', [serviceId]);
+    } else {
+      const { errors, value } = validateService({
+        name: body.name ?? request.name,
+        description: body.description === undefined ? request.description : body.description,
+      });
+      if (Object.keys(errors).length) {
+        await conn.rollback();
+        return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+      }
+      const [same] = await conn.query('SELECT id, name FROM services WHERE LOWER(name) = LOWER(?) LIMIT 1', [value.name]);
+      if (same.length) {
+        await conn.rollback();
+        const msg = `"${same[0].name}" already exists. Choose it under "Already in the list" instead.`;
+        return res.status(409).json({ message: msg, errors: { name: msg } });
+      }
+      const [created] = await conn.query('INSERT INTO services (name, description, is_active) VALUES (?, ?, 1)', [value.name, value.description]);
+      serviceId = created.insertId;
+      serviceName = value.name;
+      action = 'service_request_approved';
+    }
+    // The shop now offers it at its price (an existing row for it keeps the shop's own price).
+    await conn.query(
+      `INSERT INTO garage_services (garage_id, service_id, starting_price, estimated_minutes, is_available)
+       VALUES (?, ?, ?, ?, 1)
+       ON DUPLICATE KEY UPDATE is_available = is_available`,
+      [request.garage_id, serviceId, request.starting_price, request.estimated_minutes],
+    );
+    const note = readNote(body);
+    await conn.query(
+      `UPDATE service_requests SET status = 'approved', service_id = ?, admin_note = ?, reviewed_by_user_id = ?, reviewed_at = NOW()
+        WHERE id = ?`,
+      [serviceId, note, req.auth.userId, request.id],
+    );
+    const [[garage]] = await conn.query('SELECT name FROM garages WHERE id = ?', [request.garage_id]);
+    await logAction(conn, {
+      actorId: req.auth.userId,
+      action,
+      targetType: 'service',
+      targetId: serviceId,
+      targetLabel: serviceName,
+      note: `Requested by ${garage.name} as "${request.name}"${note ? `: ${note}` : ''}`,
+    });
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+  const [request] = await loadServiceRequests(getPool(), 'r.id = ?', [Number(req.params.id)], 1);
+  return res.json({ request });
+});
+
+// POST /api/admin/service-requests/:id/reject  body: { note }  (the shop sees the reason)
+router.post('/service-requests/:id/reject', async (req, res) => {
+  const note = readNote(req.body);
+  if (!note) return res.status(400).json({ message: 'Tell the shop why.', errors: { note: 'Give a reason.' } });
+  const db = getPool();
+  const [rows] = await db.query('SELECT r.*, g.name AS garage_name FROM service_requests r JOIN garages g ON g.id = r.garage_id WHERE r.id = ?', [Number(req.params.id)]);
+  const request = rows[0];
+  if (!request) return res.status(404).json({ message: 'Request not found.' });
+  const [result] = await db.query(
+    `UPDATE service_requests SET status = 'rejected', admin_note = ?, reviewed_by_user_id = ?, reviewed_at = NOW()
+      WHERE id = ? AND status = 'pending'`,
+    [note, req.auth.userId, request.id],
+  );
+  if (!result.affectedRows) return res.status(409).json({ message: `This request was already ${request.status}.` });
+  await logAction(db, {
+    actorId: req.auth.userId,
+    action: 'service_request_rejected',
+    targetType: 'service_request',
+    targetId: request.id,
+    targetLabel: `${request.name} (${request.garage_name})`,
+    note,
+  });
+  const [out] = await loadServiceRequests(db, 'r.id = ?', [request.id], 1);
+  return res.json({ request: out });
+});
 
 // GET /api/admin/services   (includes hidden services)
 router.get('/services', async (req, res) => {

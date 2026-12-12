@@ -1,6 +1,7 @@
 import '../models/admin.dart';
 import '../models/app_user.dart';
 import '../models/garage.dart';
+import '../models/service_request.dart';
 import 'api_client.dart';
 
 /// Admin endpoints (backend/src/routes/admin.js). Tests swap in a fake.
@@ -22,6 +23,13 @@ abstract class AdminApi {
   Future<List<AdminService>> services();
   Future<AdminService> createService(ServiceInput input);
   Future<AdminService> updateService(int id, ServiceInput input);
+
+  /// New services shops asked for ([status] pending: oldest first), and how many are pending.
+  Future<(List<ServiceRequest>, int)> serviceRequests({ServiceRequestStatus status = ServiceRequestStatus.pending});
+  Future<ServiceRequest> approveServiceRequest(int id, ServiceApproval approval);
+
+  /// [note] is shown to the shop.
+  Future<ServiceRequest> rejectServiceRequest(int id, String note);
 }
 
 class HttpAdminApi implements AdminApi {
@@ -92,4 +100,21 @@ class HttpAdminApi implements AdminApi {
   @override
   Future<AdminService> updateService(int id, ServiceInput input) async => AdminService.fromJson(
       (await _client.put('/admin/services/$id', input.toJson()))['service'] as Map<String, dynamic>);
+
+  @override
+  Future<(List<ServiceRequest>, int)> serviceRequests({ServiceRequestStatus status = ServiceRequestStatus.pending}) async {
+    final data = await _client.get('/admin/service-requests', query: {'status': status.apiValue});
+    return (
+      (data['requests'] as List).map((r) => ServiceRequest.fromJson(r as Map<String, dynamic>)).toList(),
+      (data['pending'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  @override
+  Future<ServiceRequest> approveServiceRequest(int id, ServiceApproval approval) async => ServiceRequest.fromJson(
+      (await _client.post('/admin/service-requests/$id/approve', approval.toJson()))['request'] as Map<String, dynamic>);
+
+  @override
+  Future<ServiceRequest> rejectServiceRequest(int id, String note) async => ServiceRequest.fromJson(
+      (await _client.post('/admin/service-requests/$id/reject', {'note': note.trim()}))['request'] as Map<String, dynamic>);
 }

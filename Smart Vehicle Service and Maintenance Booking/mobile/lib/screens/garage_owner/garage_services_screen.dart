@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
 import '../../widgets/auth_shell.dart';
 import '../../widgets/common.dart';
+import 'service_request_widgets.dart';
 
 /// Pick which catalogue services the garage offers and set their prices.
 /// Pops with the updated [Garage].
@@ -141,6 +142,8 @@ class _GarageServicesScreenState extends State<GarageServicesScreen> {
                     _serviceCard(c, _rows[c.id]!),
                     const SizedBox(height: 10),
                   ],
+                  const SizedBox(height: 10),
+                  const ServiceRequestsSection(),
                 ],
               ),
             ),

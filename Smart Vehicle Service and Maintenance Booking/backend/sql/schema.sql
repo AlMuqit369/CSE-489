@@ -707,3 +707,36 @@ CREATE TABLE IF NOT EXISTS roadside_history (
   CONSTRAINT fk_roadside_history_request FOREIGN KEY (request_id) REFERENCES roadside_requests (id) ON DELETE CASCADE,
   CONSTRAINT fk_roadside_history_user FOREIGN KEY (changed_by_user_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Feature: New service requests ---------------------------------------------------
+-- Shops pick their services from the admin's catalogue. When what they do is
+-- not in it (e.g. "Ceramic coating"), they request it with their price; an
+-- admin approves it (as a new catalogue service, or as one that already
+-- exists under another name) and the shop then offers it at that price, or
+-- rejects it with a reason the shop sees.
+--
+--   pending -> approved | rejected | withdrawn (by the shop)
+
+CREATE TABLE IF NOT EXISTS service_requests (
+  id                  INT           NOT NULL AUTO_INCREMENT,
+  garage_id           INT           NOT NULL,
+  requested_by_user_id INT          NULL,
+  name                VARCHAR(100)  NOT NULL,
+  description         VARCHAR(500)  NULL,
+  starting_price      DECIMAL(10,2) NOT NULL,
+  estimated_minutes   INT           NULL,
+  status              ENUM('pending', 'approved', 'rejected', 'withdrawn') NOT NULL DEFAULT 'pending',
+  service_id          INT           NULL, -- the catalogue service it became (or was matched to)
+  admin_note          VARCHAR(500)  NULL, -- why it was rejected, or a note on approval
+  reviewed_by_user_id INT           NULL,
+  reviewed_at         DATETIME      NULL,
+  created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_service_requests_status (status, created_at),
+  KEY idx_service_requests_garage (garage_id, created_at),
+  CONSTRAINT fk_service_requests_garage FOREIGN KEY (garage_id) REFERENCES garages (id) ON DELETE CASCADE,
+  CONSTRAINT fk_service_requests_user FOREIGN KEY (requested_by_user_id) REFERENCES users (id) ON DELETE SET NULL,
+  CONSTRAINT fk_service_requests_service FOREIGN KEY (service_id) REFERENCES services (id) ON DELETE SET NULL,
+  CONSTRAINT fk_service_requests_reviewer FOREIGN KEY (reviewed_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

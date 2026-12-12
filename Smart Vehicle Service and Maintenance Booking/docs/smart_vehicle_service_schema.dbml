@@ -863,3 +863,30 @@ Ref: roadside_declines.request_id > roadside_requests.id [delete: cascade]
 Ref: roadside_declines.owner_user_id > users.id [delete: cascade]
 Ref: roadside_history.request_id > roadside_requests.id [delete: cascade]
 Ref: roadside_history.changed_by_user_id > users.id [delete: set null]
+
+Table service_requests {
+  id int [pk, increment]
+  garage_id int [not null]
+  requested_by_user_id int [null]
+  name varchar(100) [not null]
+  description varchar(500) [null]
+  starting_price decimal(10,2) [not null, note: 'the shop offers it at this price once approved']
+  estimated_minutes int [null]
+  status enum('pending', 'approved', 'rejected', 'withdrawn') [not null, default: 'pending']
+  service_id int [null, note: 'the catalogue service it became, or was matched to']
+  admin_note varchar(500) [null, note: 'reason for rejecting, or a note with the approval']
+  reviewed_by_user_id int [null]
+  reviewed_at datetime [null]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (status, created_at) [name: 'idx_service_requests_status']
+    (garage_id, created_at) [name: 'idx_service_requests_garage']
+  }
+}
+
+Ref: service_requests.garage_id > garages.id [delete: cascade]
+Ref: service_requests.requested_by_user_id > users.id [delete: set null]
+Ref: service_requests.service_id > services.id [delete: set null]
+Ref: service_requests.reviewed_by_user_id > users.id [delete: set null]
+

@@ -270,6 +270,20 @@ Owner endpoints (`/garages/mine/*`, `/bookings`, `/inventory`) work on the branc
 | POST | `/api/roadside/:id/pay` `{method: card\|mobile_banking, simulate: success\|failure}` (sandbox) | customer |
 | PUT | `/api/garages/mine/roadside` `{offers_roadside, roadside_radius_km, roadside_fee}` | garage owner |
 
+**Feature 17 – Admin approves new services that shops ask for**
+- **Garage owners** pick their services from the admin's catalogue. If what they do is not in it, they tap **Request a new service** at the bottom of *My garage → Services & prices* and send the name, what it includes, their price and duration. *Your requests* shows each one as waiting, approved (and under which name) or rejected with the admin's reason; a waiting request can be withdrawn. A name already in the catalogue is refused with a hint to tick it instead.
+- **Admins** see *N new services to approve* on Home, and the requests at the top of the **Services** tab (shop, area, price, duration). **Approve** adds it to the catalogue (the name and description can be tidied first) or, with **Already listed**, matches it to a service that exists under another name; either way the shop then offers it at the price it asked with, and customers can find the shop by it. **Reject** needs a reason, which the shop sees. Every answer is in the activity log.
+- Only new kinds of service need approval: a shop changing its own prices, durations or which services it shows does not.
+
+| Method | Endpoint | Who |
+|--------|----------|-----|
+| GET | `/api/garages/mine/service-requests` | garage owner |
+| POST | `/api/garages/mine/service-requests` `{name, description, starting_price, estimated_minutes}` | garage owner |
+| POST | `/api/garages/mine/service-requests/:id/withdraw` | garage owner |
+| GET | `/api/admin/service-requests?status=pending\|approved\|rejected\|withdrawn` → requests and the pending count | admin |
+| POST | `/api/admin/service-requests/:id/approve` `{name, description, note}` or `{service_id, note}` | admin |
+| POST | `/api/admin/service-requests/:id/reject` `{note}` | admin |
+
 ## 1. Start MySQL (XAMPP)
 
 1. Install XAMPP from https://www.apachefriends.org/download.html

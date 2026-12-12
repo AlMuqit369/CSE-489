@@ -19,6 +19,7 @@
  * and a car shampoo at the Uttara branch, are listed in the shop (two on sale).
  * Greenline delivers shop orders (৳80, up to 15 km); Uttara is pickup only.
  * Both branches offer roadside help (Dhanmondi 12 km / ৳500, Uttara 8 km / ৳400).
+ * Uttara has asked the admin to add "Ceramic coating" (waiting for approval).
  */
 const bcrypt = require('bcryptjs');
 const { initDatabase } = require('../src/db');
@@ -142,6 +143,15 @@ async function main() {
     'UPDATE garages SET offers_roadside = TRUE, roadside_radius_km = 8, roadside_fee = 400 WHERE id = ?',
     [branch.id],
   );
+  // Uttara asked the admin to add a service that is not in the catalogue yet.
+  const [asked] = await db.query("SELECT 1 FROM service_requests WHERE garage_id = ? AND name = 'Ceramic coating'", [branch.id]);
+  if (!asked.length) {
+    await db.query(
+      `INSERT INTO service_requests (garage_id, requested_by_user_id, name, description, starting_price, estimated_minutes)
+       VALUES (?, ?, 'Ceramic coating', 'Paint protection coating that lasts about two years.', 15000, 480)`,
+      [branch.id, ids.owner],
+    );
+  }
   for (const [name, price, minutes] of [['Car wash', 600, 45], ['Oil & filter change', 2600, 45]]) {
     await db.query(
       `INSERT IGNORE INTO garage_services (garage_id, service_id, starting_price, estimated_minutes, is_available)

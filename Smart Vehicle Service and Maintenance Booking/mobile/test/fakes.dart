@@ -21,6 +21,7 @@ import 'package:smart_vehicle_service/services/api_client.dart';
 import 'package:smart_vehicle_service/services/garage_api.dart';
 import 'package:smart_vehicle_service/services/inventory_api.dart';
 import 'package:smart_vehicle_service/models/roadside.dart';
+import 'package:smart_vehicle_service/models/service_request.dart';
 import 'package:smart_vehicle_service/services/links.dart';
 import 'package:smart_vehicle_service/services/location_service.dart';
 import 'package:smart_vehicle_service/services/photo_picker.dart';
@@ -491,6 +492,35 @@ class FakeGarageApi implements GarageApi {
   }
 
   RoadsideTerms? savedRoadside;
+
+  /// New services this branch asked for, newest first.
+  final List<ServiceRequest> serviceRequestList = [];
+
+  @override
+  Future<List<ServiceRequest>> myServiceRequests() async => [...serviceRequestList];
+
+  @override
+  Future<ServiceRequest> requestService(ServiceRequestInput input) async {
+    final name = input.name.trim();
+    if (catalogue.any((c) => c.name.toLowerCase() == name.toLowerCase())) {
+      final msg = '"$name" is already in the list. Tick it under Services & prices.';
+      throw ApiException(msg, statusCode: 409, fieldErrors: {'name': msg});
+    }
+    final r = FakeAdminApi.sampleRequest(900 + serviceRequestList.length, name,
+        price: input.startingPrice, minutes: input.estimatedMinutes, garage: mine?.name ?? 'My garage', description: input.description);
+    serviceRequestList.insert(0, r);
+    return r;
+  }
+
+  @override
+  Future<ServiceRequest> withdrawServiceRequest(int id) async {
+    final i = serviceRequestList.indexWhere((r) => r.id == id);
+    final r = serviceRequestList[i];
+    final done = FakeAdminApi.sampleRequest(r.id, r.name,
+        price: r.startingPrice, minutes: r.estimatedMinutes, garage: r.garageName, status: ServiceRequestStatus.withdrawn);
+    serviceRequestList[i] = done;
+    return done;
+  }
 
   @override
   Future<Garage> saveDelivery(DeliveryTerms terms) async {
@@ -1457,10 +1487,80 @@ class FakeBookingApi implements BookingApi {
 
 /// In-memory stand-in for /api/admin, with the same status rules as the API.
 class FakeAdminApi implements AdminApi {
-  FakeAdminApi({List<AdminGarage>? garages, List<AdminUser>? users, List<AdminService>? services})
+  FakeAdminApi({List<AdminGarage>? garages, List<AdminUser>? users, List<AdminService>? services, List<ServiceRequest>? requests})
       : garageList = [...?garages],
         userList = [...?users],
-        serviceList = [...?services];
+        serviceList = [...?services],
+        requestList = [...?requests];
+
+  /// New services shops asked for (every status).
+  final List<ServiceRequest> requestList;
+
+  /// A shop's request as the API returns it.
+  static ServiceRequest sampleRequest(int id, String name,
+          {double price = 15000, int? minutes = 480, String garage = 'Greenline - Uttara', String? description,
+          ServiceRequestStatus status = ServiceRequestStatus.pending, String? note, int? serviceId, String? serviceName}) =>
+      ServiceRequest(
+        id: id,
+        name: name,
+        description: description,
+        startingPrice: price,
+        estimatedMinutes: minutes,
+        status: status,
+        garageId: 2,
+        garageName: garage,
+        garageArea: 'Uttara',
+        requestedBy: 'Rahim Uddin',
+        adminNote: note,
+        serviceId: serviceId,
+        serviceName: serviceName,
+        createdAt: DateTime(2026, 12, 10, 9),
+      );
+
+  ServiceRequest _answered(ServiceRequest r, ServiceRequestStatus status, {String? note, AdminService? service}) =>
+      sampleRequest(r.id, r.name, price: r.startingPrice, minutes: r.estimatedMinutes, garage: r.garageName,
+          description: r.description, status: status, note: note, serviceId: service?.id, serviceName: service?.name);
+
+  ServiceRequest _pending(int id) {
+    final r = requestList.firstWhere((x) => x.id == id);
+    if (r.status != ServiceRequestStatus.pending) {
+      throw ApiException('This request was already ${r.status.apiValue}.', statusCode: 409);
+    }
+    return r;
+  }
+
+  @override
+  Future<(List<ServiceRequest>, int)> serviceRequests({ServiceRequestStatus status = ServiceRequestStatus.pending}) async => (
+        requestList.where((r) => r.status == status).toList(),
+        requestList.where((r) => r.status == ServiceRequestStatus.pending).length,
+      );
+
+  @override
+  Future<ServiceRequest> approveServiceRequest(int id, ServiceApproval approval) async {
+    final r = _pending(id);
+    AdminService service;
+    if (approval.existingServiceId != null) {
+      service = serviceList.firstWhere((s) => s.id == approval.existingServiceId);
+      _log('service_request_matched', 'service', service.id, service.name, 'Requested by ${r.garageName}');
+    } else {
+      _checkName(approval.name!);
+      service = AdminService(id: _nextId++, name: approval.name!.trim(), description: approval.description, isActive: true, garageCount: 1);
+      serviceList.add(service);
+      _log('service_request_approved', 'service', service.id, service.name, 'Requested by ${r.garageName}');
+    }
+    final done = _answered(r, ServiceRequestStatus.approved, note: approval.note, service: service);
+    requestList[requestList.indexOf(r)] = done;
+    return done;
+  }
+
+  @override
+  Future<ServiceRequest> rejectServiceRequest(int id, String note) async {
+    final r = _pending(id);
+    final done = _answered(r, ServiceRequestStatus.rejected, note: note);
+    requestList[requestList.indexOf(r)] = done;
+    _log('service_request_rejected', 'service_request', r.id, r.name, note);
+    return done;
+  }
 
   final List<AdminGarage> garageList;
   final List<AdminUser> userList;
@@ -1531,6 +1631,7 @@ class FakeAdminApi implements AdminApi {
         bookingsCompleted: 6,
         servicesActive: serviceList.where((s) => s.isActive).length,
         servicesTotal: serviceList.length,
+        pendingServiceRequests: requestList.where((r) => r.status == ServiceRequestStatus.pending).length,
         recentActivity: log.take(5).toList(),
       );
 

@@ -27,7 +27,7 @@ import '../vehicles/vehicle_details_screen.dart';
 import '../vehicles/vehicles_screen.dart';
 
 /// Tabs the home screen can jump to.
-enum HomeShortcut { garages, shop, bookings, vehicles, myGarage, inventory, adminGarages }
+enum HomeShortcut { garages, shop, bookings, vehicles, myGarage, inventory, adminGarages, adminServices }
 
 /// Dashboard tab: greeting, account card and role-specific shortcuts.
 class HomeScreen extends StatelessWidget {
@@ -298,7 +298,10 @@ class HomeScreen extends StatelessWidget {
               );
             }),
           if (user.role == UserRole.admin)
-            AdminOverviewSection(onOpenGarages: () => onShortcut?.call(HomeShortcut.adminGarages)),
+            AdminOverviewSection(
+              onOpenGarages: () => onShortcut?.call(HomeShortcut.adminGarages),
+              onOpenServices: () => onShortcut?.call(HomeShortcut.adminServices),
+            ),
           Text('Account', style: theme.textTheme.titleMedium),
           const SizedBox(height: 10),
           AppCard(

@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/admin.dart';
+import '../../models/service_request.dart';
 import '../../services/admin_api.dart';
 import '../../services/api_client.dart';
 import '../../state/admin_changes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../garage_owner/service_request_widgets.dart' show serviceRequestTerms;
 import 'admin_widgets.dart';
 
-/// Admin tab: the service catalogue garages pick from.
+/// Admin tab: new services shops asked for (approve or reject) and the
+/// service catalogue garages pick from.
 class AdminServicesScreen extends StatefulWidget {
   const AdminServicesScreen({super.key});
 
@@ -19,6 +22,7 @@ class AdminServicesScreen extends StatefulWidget {
 
 class _AdminServicesScreenState extends State<AdminServicesScreen> {
   List<AdminService> _services = const [];
+  List<ServiceRequest> _requests = const [];
   final Set<int> _busy = {};
   bool _loading = true;
   String? _error;
@@ -43,8 +47,13 @@ class _AdminServicesScreenState extends State<AdminServicesScreen> {
       _error = null;
     });
     try {
-      final list = await context.read<AdminApi>().services();
-      if (mounted) setState(() => _services = list);
+      final api = context.read<AdminApi>();
+      final results = await Future.wait([api.services(), api.serviceRequests()]);
+      if (!mounted) return;
+      setState(() {
+        _services = results[0] as List<AdminService>;
+        _requests = (results[1] as (List<ServiceRequest>, int)).$1;
+      });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -60,6 +69,85 @@ class _AdminServicesScreenState extends State<AdminServicesScreen> {
     if (saved == null || !mounted) return;
     showSnack(context, service == null ? 'Service added' : 'Service saved');
     _changes.changed(); // reloads this list and the overview
+  }
+
+  Future<void> _approve(ServiceRequest r) async {
+    final done = await showDialog<ServiceRequest>(
+      context: context,
+      builder: (_) => ApproveServiceDialog(request: r, services: _services),
+    );
+    if (done == null || !mounted) return;
+    showSnack(context, '"${done.serviceName}" approved; ${r.garageName} now offers it');
+    _changes.changed();
+  }
+
+  Future<void> _reject(ServiceRequest r) async {
+    final note = await askForReason(
+      context,
+      title: 'Reject "${r.name}"?',
+      message: '${r.garageName} sees your reason.',
+      confirmLabel: 'Reject',
+      reasonLabel: 'Reason for the shop',
+      reasonHint: 'e.g. Use "Car wash" instead',
+    );
+    if (note == null || !mounted) return;
+    setState(() => _busy.add(-r.id));
+    try {
+      await context.read<AdminApi>().rejectServiceRequest(r.id, note);
+      if (!mounted) return;
+      showSnack(context, 'Request rejected');
+      _changes.changed();
+    } on ApiException catch (e) {
+      if (mounted) showSnack(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy.remove(-r.id));
+    }
+  }
+
+  Widget _requestCard(ServiceRequest r) {
+    final busy = _busy.contains(-r.id);
+    return AppCard(
+      key: Key('admin-request-${r.id}'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(r.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          if ((r.description ?? '').isNotEmpty) Text(r.description!, style: const TextStyle(fontSize: 13)),
+          const SizedBox(height: 4),
+          Text(
+            [
+              r.garageName,
+              if (r.garageArea != null) r.garageArea!,
+              if (!r.garageVerified) 'shop not verified yet',
+            ].join(' · '),
+            style: const TextStyle(color: AppColors.primaryDark, fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          Text(
+            [serviceRequestTerms(r), if (r.createdAt != null) 'asked ${formatDate(r.createdAt!)}'].join(' · '),
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                key: Key('admin-request-${r.id}-reject'),
+                onPressed: busy ? null : () => _reject(r),
+                style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                child: const Text('Reject'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: Key('admin-request-${r.id}-approve'),
+                onPressed: busy ? null : () => _approve(r),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                child: const Text('Approve'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _setActive(AdminService s, bool active) async {
@@ -119,6 +207,23 @@ class _AdminServicesScreenState extends State<AdminServicesScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
       children: [
+        if (_requests.isNotEmpty) ...[
+          Text(
+            '${_requests.length} new service${_requests.length == 1 ? '' : 's'} requested by shops',
+            key: const Key('admin-requests-heading'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Approve to add it to the catalogue (the shop then offers it at its price), or match it to a service you already have.',
+            style: TextStyle(color: AppColors.muted, fontSize: 13),
+          ),
+          const SizedBox(height: 10),
+          for (final r in _requests) ...[_requestCard(r), const SizedBox(height: 10)],
+          const SizedBox(height: 12),
+          Text('Catalogue', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+        ],
         Text(
           '$active of ${_services.length} services visible to garages and customers',
           style: const TextStyle(color: AppColors.muted),
@@ -278,3 +383,135 @@ class _ServiceFormDialogState extends State<ServiceFormDialog> {
     );
   }
 }
+
+/// Approves a shop's request, either as a new catalogue service (name and
+/// description can be tidied) or as a service already in the catalogue.
+/// Pops with the approved [ServiceRequest].
+class ApproveServiceDialog extends StatefulWidget {
+  const ApproveServiceDialog({super.key, required this.request, required this.services});
+
+  final ServiceRequest request;
+  final List<AdminService> services;
+
+  @override
+  State<ApproveServiceDialog> createState() => _ApproveServiceDialogState();
+}
+
+class _ApproveServiceDialogState extends State<ApproveServiceDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.request.name);
+  late final _description = TextEditingController(text: widget.request.description);
+  final _note = TextEditingController();
+  bool _asNew = true;
+  int? _existingId;
+  Map<String, String> _serverErrors = const {};
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _description.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _serverErrors = const {});
+    if (!_form.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      final approval = _asNew
+          ? ServiceApproval.asNew(name: _name.text, description: _description.text, note: _note.text)
+          : ServiceApproval.asExisting(_existingId!, note: _note.text);
+      final done = await context.read<AdminApi>().approveServiceRequest(widget.request.id, approval);
+      if (mounted) Navigator.of(context).pop(done);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _serverErrors = e.fieldErrors);
+      if (e.fieldErrors.isEmpty) showSnack(context, e.message);
+      _form.currentState!.validate();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.request;
+    return AlertDialog(
+      title: Text('Approve "${r.name}"'),
+      content: Form(
+        key: _form,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('${r.garageName} will offer it ${serviceRequestTerms(r)}.',
+                  style: const TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 12),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: true, label: Text('New service')),
+                  ButtonSegment(value: false, label: Text('Already listed')),
+                ],
+                selected: {_asNew},
+                onSelectionChanged: (v) => setState(() {
+                  _asNew = v.first;
+                  _serverErrors = const {};
+                }),
+              ),
+              const SizedBox(height: 12),
+              if (_asNew) ...[
+                TextFormField(
+                  key: const Key('approve-name'),
+                  controller: _name,
+                  maxLength: 100,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(labelText: 'Name in the catalogue'),
+                  validator: (v) => (v ?? '').trim().length < 2 ? 'Enter the service name.' : _serverErrors['name'],
+                ),
+                TextFormField(
+                  key: const Key('approve-description'),
+                  controller: _description,
+                  maxLines: 2,
+                  maxLength: 500,
+                  decoration: const InputDecoration(labelText: 'Description (optional)'),
+                  validator: (_) => _serverErrors['description'],
+                ),
+              ] else
+                DropdownButtonFormField<int>(
+                  key: const Key('approve-existing'),
+                  initialValue: _existingId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Same as'),
+                  items: [
+                    for (final s in widget.services)
+                      DropdownMenuItem(value: s.id, child: Text(s.isActive ? s.name : '${s.name} (hidden)')),
+                  ],
+                  onChanged: (v) => setState(() => _existingId = v),
+                  validator: (v) => v == null ? 'Choose the service.' : _serverErrors['service_id'],
+                ),
+              const SizedBox(height: 8),
+              TextFormField(
+                key: const Key('approve-note'),
+                controller: _note,
+                maxLength: 500,
+                decoration: const InputDecoration(labelText: 'Note for the shop (optional)'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(
+          key: const Key('approve-save'),
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Approving…' : 'Approve'),
+        ),
+      ],
+    );
+  }
+}
+

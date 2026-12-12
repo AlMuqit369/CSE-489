@@ -71,7 +71,7 @@ class _MainShellState extends State<MainShell> {
           const _Tab('Garages', Icons.storefront_outlined, Icons.storefront, AdminGaragesScreen(),
               HomeShortcut.adminGarages),
           const _Tab('Users', Icons.people_outline, Icons.people, AdminUsersScreen()),
-          const _Tab('Services', Icons.build_outlined, Icons.build, AdminServicesScreen()),
+          const _Tab('Services', Icons.build_outlined, Icons.build, AdminServicesScreen(), HomeShortcut.adminServices),
         ],
     };
   }

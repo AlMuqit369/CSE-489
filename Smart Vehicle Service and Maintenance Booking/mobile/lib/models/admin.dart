@@ -16,6 +16,7 @@ class AdminOverview {
     required this.bookingsCompleted,
     required this.servicesActive,
     required this.servicesTotal,
+    this.pendingServiceRequests = 0,
     this.recentActivity = const [],
   });
 
@@ -29,6 +30,9 @@ class AdminOverview {
   final int bookingsCompleted;
   final int servicesActive;
   final int servicesTotal;
+
+  /// New services shops asked for, waiting for an answer.
+  final int pendingServiceRequests;
   final List<AuditEntry> recentActivity;
 
   int garages(GarageStatus s) => garagesByStatus[s] ?? 0;
@@ -50,6 +54,7 @@ class AdminOverview {
       bookingsCompleted: _int(bookings['completed']),
       servicesActive: _int(services['active']),
       servicesTotal: _int(services['total']),
+      pendingServiceRequests: _int(services['pending_requests']),
       recentActivity: (json['recent_activity'] as List? ?? const [])
           .map((e) => AuditEntry.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -91,6 +96,9 @@ class AuditEntry {
     'service_updated': 'Service edited',
     'service_hidden': 'Service hidden',
     'service_enabled': 'Service enabled',
+    'service_request_approved': 'New service approved',
+    'service_request_matched': 'Service request approved',
+    'service_request_rejected': 'Service request rejected',
   };
 
   /// "Garage verified", or the raw action name for unknown actions.

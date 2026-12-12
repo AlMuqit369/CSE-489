@@ -7,6 +7,7 @@ const {
   toGarage, servicesFor, ownerGarage, point, DISTANCE_SQL,
 } = require('../garageData');
 const { logAction } = require('../audit');
+const { validateServiceRequest, loadServiceRequests } = require('../serviceRequests');
 const { listReviews, reviewSummary } = require('../reviewData');
 
 const router = express.Router();
@@ -221,6 +222,65 @@ router.put('/mine/services', requireRole('garage_owner'), async (req, res) => {
   }
 
   return res.json({ garage: await garageResponse(garage) });
+});
+
+// GET /api/garages/mine/service-requests  -> { requests }
+// New services this branch asked the admin to add, newest first.
+router.get('/mine/service-requests', requireRole('garage_owner'), async (req, res) => {
+  const garage = await findGarageByOwner(req.auth);
+  if (!garage) return res.status(404).json({ message: 'Create your garage profile first.' });
+  res.json({ requests: await loadServiceRequests(getPool(), 'r.garage_id = ?', [garage.id], 50) });
+});
+
+// POST /api/garages/mine/service-requests  body: { name, description, starting_price, estimated_minutes }
+// Asks the admin to add a service that is not in the catalogue. Once
+// approved, this branch offers it at this price.
+router.post('/mine/service-requests', requireRole('garage_owner'), async (req, res) => {
+  const garage = await findGarageByOwner(req.auth);
+  if (!garage) return res.status(404).json({ message: 'Create your garage profile first.' });
+  const { errors, value } = validateServiceRequest(req.body || {});
+  if (Object.keys(errors).length) return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
+  const db = getPool();
+  const [existing] = await db.query('SELECT name, is_active FROM services WHERE LOWER(name) = LOWER(?) LIMIT 1', [value.name]);
+  if (existing.length && existing[0].is_active) {
+    const msg = `"${existing[0].name}" is already in the list. Tick it under Services & prices.`;
+    return res.status(409).json({ message: msg, errors: { name: msg } });
+  }
+  const [pending] = await db.query(
+    "SELECT 1 FROM service_requests WHERE garage_id = ? AND status = 'pending' AND LOWER(name) = LOWER(?) LIMIT 1",
+    [garage.id, value.name],
+  );
+  if (pending.length) {
+    const msg = 'You already asked for this; the admin will look at it soon.';
+    return res.status(409).json({ message: msg, errors: { name: msg } });
+  }
+  const [count] = await db.query("SELECT COUNT(*) AS n FROM service_requests WHERE garage_id = ? AND status = 'pending'", [garage.id]);
+  if (count[0].n >= 10) return res.status(409).json({ message: 'You have 10 requests waiting. Wait for the admin to answer them first.' });
+  const [created] = await db.query(
+    `INSERT INTO service_requests (garage_id, requested_by_user_id, name, description, starting_price, estimated_minutes)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [garage.id, req.auth.userId, value.name, value.description, value.startingPrice, value.estimatedMinutes],
+  );
+  const [request] = await loadServiceRequests(db, 'r.id = ?', [created.insertId], 1);
+  return res.status(201).json({ request });
+});
+
+// POST /api/garages/mine/service-requests/:id/withdraw   (only while pending)
+router.post('/mine/service-requests/:id/withdraw', requireRole('garage_owner'), async (req, res) => {
+  const garage = await findGarageByOwner(req.auth);
+  if (!garage) return res.status(404).json({ message: 'Create your garage profile first.' });
+  const db = getPool();
+  const [result] = await db.query(
+    "UPDATE service_requests SET status = 'withdrawn' WHERE id = ? AND garage_id = ? AND status = 'pending'",
+    [Number(req.params.id), garage.id],
+  );
+  if (!result.affectedRows) {
+    const [found] = await db.query('SELECT status FROM service_requests WHERE id = ? AND garage_id = ?', [Number(req.params.id), garage.id]);
+    if (!found.length) return res.status(404).json({ message: 'Request not found.' });
+    return res.status(409).json({ message: `This request was already ${found[0].status}.` });
+  }
+  const [request] = await loadServiceRequests(db, 'r.id = ?', [Number(req.params.id)], 1);
+  return res.json({ request });
 });
 
 // ---------------------------------------------------------------------------

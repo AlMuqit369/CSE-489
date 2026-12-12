@@ -715,6 +715,7 @@ function validatePartUsage(body) {
 }
 
 module.exports = {
+  optionalInt,
   PRODUCT_CATEGORIES,
   validateMovement,
   validatePart,

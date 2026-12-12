@@ -15,10 +15,11 @@ import 'audit_log_screen.dart';
 /// The admin's part of the Home tab: what needs attention, platform totals
 /// and the latest admin actions.
 class AdminOverviewSection extends StatefulWidget {
-  const AdminOverviewSection({super.key, required this.onOpenGarages});
+  const AdminOverviewSection({super.key, required this.onOpenGarages, this.onOpenServices});
 
   /// Switches to the Garages tab (the verification queue).
   final VoidCallback onOpenGarages;
+  final VoidCallback? onOpenServices;
 
   @override
   State<AdminOverviewSection> createState() => _AdminOverviewSectionState();
@@ -115,6 +116,35 @@ class _AdminOverviewSectionState extends State<AdminOverviewSection> {
             ],
           ),
         ),
+        if (o.pendingServiceRequests > 0) ...[
+          const SizedBox(height: 10),
+          AppCard(
+            key: const Key('admin-service-requests-tile'),
+            onTap: widget.onOpenServices,
+            child: Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: AppColors.accent.withValues(alpha: 0.15),
+                  child: const Icon(Icons.playlist_add, color: AppColors.accent),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${o.pendingServiceRequests} new service${o.pendingServiceRequests == 1 ? '' : 's'} to approve',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const Text('Requested by shops', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: AppColors.muted),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         Row(
           children: [

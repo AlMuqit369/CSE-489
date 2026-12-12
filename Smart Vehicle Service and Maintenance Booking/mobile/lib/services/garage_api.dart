@@ -3,6 +3,7 @@ import '../models/garage.dart';
 import '../models/mechanic.dart';
 import '../models/order.dart';
 import '../models/roadside.dart';
+import '../models/service_request.dart';
 import '../models/review.dart';
 import 'api_client.dart';
 
@@ -33,6 +34,13 @@ abstract class GarageApi {
 
   /// Whether this branch goes out to breakdowns, how far and the call-out fee.
   Future<Garage> saveRoadside(RoadsideTerms terms);
+
+  /// New services this branch asked the admin to add, newest first.
+  Future<List<ServiceRequest>> myServiceRequests();
+
+  /// Asks the admin to add a service that is not in the catalogue.
+  Future<ServiceRequest> requestService(ServiceRequestInput input);
+  Future<ServiceRequest> withdrawServiceRequest(int id);
 
   /// The garage's mechanics (active ones first).
   Future<List<Mechanic>> mechanics();
@@ -94,6 +102,20 @@ class HttpGarageApi implements GarageApi {
 
   @override
   Future<Garage> saveDelivery(DeliveryTerms terms) async => _garage(await _client.put('/garages/mine/delivery', terms.toJson()));
+
+  @override
+  Future<List<ServiceRequest>> myServiceRequests() async {
+    final data = await _client.get('/garages/mine/service-requests');
+    return (data['requests'] as List).map((r) => ServiceRequest.fromJson(r as Map<String, dynamic>)).toList();
+  }
+
+  @override
+  Future<ServiceRequest> requestService(ServiceRequestInput input) async => ServiceRequest.fromJson(
+      (await _client.post('/garages/mine/service-requests', input.toJson()))['request'] as Map<String, dynamic>);
+
+  @override
+  Future<ServiceRequest> withdrawServiceRequest(int id) async => ServiceRequest.fromJson(
+      (await _client.post('/garages/mine/service-requests/$id/withdraw', const {}))['request'] as Map<String, dynamic>);
 
   @override
   Future<Garage> saveRoadside(RoadsideTerms terms) async => _garage(await _client.put('/garages/mine/roadside', terms.toJson()));
