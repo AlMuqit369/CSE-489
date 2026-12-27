@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'glass.dart';
 
 /// Formats a BDT amount, e.g. 1200 -> "৳1,200", 1250.5 -> "৳1,250.50".
 String formatBdt(num amount) {
@@ -39,7 +40,7 @@ String formatHHMM(String hhmm) {
   return formatTime(DateTime(2000, 1, 1, int.parse(parts[0]), int.parse(parts[1])));
 }
 
-/// White rounded card used across the app.
+/// Rounded glass card used across the app.
 class AppCard extends StatelessWidget {
   const AppCard({super.key, required this.child, this.onTap, this.padding = const EdgeInsets.all(16)});
 
@@ -49,9 +50,7 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
+    return Glass(
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: onTap,
@@ -87,7 +86,7 @@ class EmptyState extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 36,
-            backgroundColor: AppColors.mintDeep,
+            backgroundColor: AppColors.sage,
             child: Icon(icon, size: 34, color: AppColors.primary),
           ),
           const SizedBox(height: 16),

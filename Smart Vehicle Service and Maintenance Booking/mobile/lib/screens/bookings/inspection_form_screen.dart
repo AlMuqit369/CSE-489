@@ -8,6 +8,7 @@ import '../../services/api_client.dart';
 import '../../state/bookings_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/glass.dart';
 
 /// Items every inspection starts with. The garage can add its own.
 const defaultChecklist = [
@@ -91,7 +92,7 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
   List<_Item> get _checked => _items.where((i) => i.condition != null).toList();
 
   Future<void> _addItem() async {
-    final name = await showDialog<String>(context: context, builder: (_) => const _AddItemDialog());
+    final name = await showGlassDialog<String>(context: context, builder: (_) => const _AddItemDialog());
     if (name == null || name.isEmpty || !mounted) return;
     if (_items.any((i) => i.name.toLowerCase() == name.toLowerCase())) {
       showSnack(context, '"$name" is already on the list');
@@ -145,7 +146,7 @@ class _InspectionFormScreenState extends State<InspectionFormScreen> {
     final b = widget.booking;
     final checked = _checked.length;
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Inspection report')),
+      appBar: AppBar(title: const Text('Inspection report')),
       body: Form(
         key: _formKey,
         child: ListView(

@@ -67,7 +67,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: Text(shop ? 'Shop orders' : 'My orders')),
+      appBar: AppBar(title: Text(shop ? 'Shop orders' : 'My orders')),
       body: Column(
         children: [
           Padding(
@@ -151,7 +151,7 @@ class _OrderTile extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 o.payment.method == OrderPayMethod.cash ? 'Cash · not paid yet' : 'Online · not paid yet',
-                style: const TextStyle(fontSize: 12, color: AppColors.accent),
+                style: const TextStyle(fontSize: 12, color: AppColors.pending),
               ),
             ),
         ],

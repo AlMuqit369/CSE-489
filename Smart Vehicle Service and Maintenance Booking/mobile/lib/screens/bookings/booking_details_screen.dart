@@ -25,6 +25,7 @@ import 'parts_widgets.dart';
 import 'quotation_builder_screen.dart';
 import 'quotation_widgets.dart';
 import 'repair_widgets.dart';
+import '../../widgets/glass.dart';
 
 /// Asks for an optional reason. Owns its text controller so it is disposed
 /// only after the dialog's closing animation has finished.
@@ -396,7 +397,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     }
   }
 
-  Future<String?> _askReason(BookingStatus target) => showDialog<String>(
+  Future<String?> _askReason(BookingStatus target) => showGlassDialog<String>(
         context: context,
         builder: (_) => _ReasonDialog(isReject: target == BookingStatus.rejected),
       );
@@ -410,7 +411,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     final isStaff = isOwner || role == UserRole.mechanic;
 
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Booking details')),
+      appBar: AppBar(title: const Text('Booking details')),
       body: b == null
           ? Center(
               child: _error == null
@@ -427,7 +428,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                       padding: const EdgeInsets.all(14),
                       margin: const EdgeInsets.only(bottom: 16),
                       decoration: BoxDecoration(
-                        color: AppColors.mintDeep,
+                        color: AppColors.sage,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: const Row(
@@ -900,7 +901,8 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primaryDark]),
+        gradient: AppColors.heroGradient,
+        border: Border.all(color: AppColors.heroBorder),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Column(

@@ -109,7 +109,6 @@ class _QuotationBuilderScreenState extends State<QuotationBuilderScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: Text(last == null ? 'New quotation' : 'Quotation v${last.version + 1}'),
       ),
       body: Form(
@@ -121,7 +120,7 @@ class _QuotationBuilderScreenState extends State<QuotationBuilderScreen> {
               _banner(
                 Icons.chat_bubble_outline,
                 '${b.customerName} asked for changes: “${last.customerNote}”',
-                AppColors.accent,
+                AppColors.pending,
               ),
             if (approved != null)
               _banner(

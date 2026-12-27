@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'glass.dart';
 
 /// Asks the user to confirm an action, optionally with a reason.
 /// Returns null if cancelled, otherwise the (possibly empty) reason.
@@ -16,7 +17,7 @@ Future<String?> askForReason(
   String? reasonHint,
   String requiredMessage = 'Enter a reason.',
 }) {
-  return showDialog<String>(
+  return showGlassDialog<String>(
     context: context,
     builder: (_) => _ReasonDialog(
       title: title,

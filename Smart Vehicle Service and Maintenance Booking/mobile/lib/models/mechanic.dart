@@ -73,7 +73,7 @@ class MechanicInput {
 
 /// Where the booking's mechanic is with the job.
 enum AssignmentStatus {
-  assigned('assigned', 'Waiting for reply', AppColors.accent),
+  assigned('assigned', 'Waiting for reply', AppColors.pending),
   accepted('accepted', 'Accepted', AppColors.primary),
   completed('completed', 'Work done', Color(0xFF2E7D32)),
   declined('declined', 'Declined', AppColors.error),

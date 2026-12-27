@@ -162,7 +162,7 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
     final service = _service;
 
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Book a service')),
+      appBar: AppBar(title: const Text('Book a service')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         child: Column(
@@ -264,7 +264,7 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
                 key: const Key('book-summary'),
                 padding: const EdgeInsets.all(16),
                 margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(color: AppColors.mintDeep, borderRadius: BorderRadius.circular(16)),
+                decoration: BoxDecoration(color: AppColors.sage, borderRadius: BorderRadius.circular(16)),
                 child: Text(
                   '${service.name} on ${formatDate(_date)} at ${formatHHMM(_time!)}. '
                   'Starting from ${formatBdt(service.startingPrice)}; the garage confirms the final price.',
@@ -387,7 +387,7 @@ class _SelectCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? AppColors.mintDeep : Colors.white,
+      color: selected ? AppColors.sage : AppColors.glassFill,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: selected ? AppColors.primary : AppColors.border, width: selected ? 1.6 : 1),
@@ -435,7 +435,7 @@ class _DayChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = selected ? Colors.white : AppColors.primaryDark;
     return Material(
-      color: selected ? AppColors.primary : Colors.white,
+      color: selected ? AppColors.primary : AppColors.glassFill,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),

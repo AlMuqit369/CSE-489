@@ -13,6 +13,7 @@ import '../../widgets/product_widgets.dart';
 import '../location_picker_screen.dart';
 import '../orders/order_widgets.dart';
 import 'product_details_screen.dart';
+import '../../widgets/glass.dart';
 
 /// Customer tab: parts and accessories that verified shops sell. Search,
 /// filter by category or "on sale", sort, and with "Near me" see how far each
@@ -128,7 +129,6 @@ class _ShopScreenState extends State<ShopScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: Text(_oneShop ? 'Products at ${widget.garageName ?? 'this shop'}' : 'Shop'),
         actions: const [CartButton()],
       ),
@@ -302,7 +302,7 @@ class _ShopScreenState extends State<ShopScreen> {
         ),
       ),
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + bottomInset(context)),
         sliver: SliverGrid(
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 240,

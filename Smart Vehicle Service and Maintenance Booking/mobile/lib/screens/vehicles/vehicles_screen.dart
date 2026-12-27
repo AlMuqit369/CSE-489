@@ -9,6 +9,7 @@ import '../../widgets/common.dart';
 import 'maintenance_widgets.dart';
 import 'vehicle_details_screen.dart';
 import 'vehicle_form_screen.dart';
+import '../../widgets/glass.dart';
 
 /// "My vehicles" tab: list, add, edit and delete the customer's vehicles.
 class VehiclesScreen extends StatelessWidget {
@@ -24,7 +25,7 @@ class VehiclesScreen extends StatelessWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, Vehicle vehicle) async {
-    final ok = await showDialog<bool>(
+    final ok = await showGlassDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Remove vehicle?'),
@@ -77,7 +78,7 @@ class VehiclesScreen extends StatelessWidget {
       ]);
     } else {
       body = ListView.separated(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 100 + bottomInset(context)),
         itemCount: vehicles.length,
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, i) => _VehicleCard(
@@ -91,7 +92,6 @@ class VehiclesScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: const Text('My vehicles'),
       ),
       body: RefreshIndicator(onRefresh: controller.load, child: body),
@@ -127,7 +127,7 @@ class _VehicleCard extends StatelessWidget {
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: AppColors.mintDeep,
+              color: AppColors.sage,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(vehicle.type.icon, color: AppColors.primary, size: 28),

@@ -42,6 +42,7 @@ class ShopMap extends StatelessWidget {
     this.onMoved,
     this.fitPins = false,
     this.fitPadding = const EdgeInsets.all(36),
+    this.creditInset = 0,
   });
 
   /// Start zoomed so every pin is on screen (when there are two or more).
@@ -59,6 +60,9 @@ class ShopMap extends StatelessWidget {
 
   /// The centre after the user pans or zooms.
   final ValueChanged<GeoPoint>? onMoved;
+
+  /// Lifts the map credit (which must stay visible) above a floating bar.
+  final double creditInset;
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +110,13 @@ class ShopMap extends StatelessWidget {
               ),
           ],
         ),
-        SimpleAttributionLayer.singleLink(text: '© OpenStreetMap contributors', backgroundColor: const Color(0xCCFFFFFF)),
+        Padding(
+          padding: EdgeInsets.only(bottom: creditInset),
+          child: SimpleAttributionLayer.singleLink(
+            text: '© OpenStreetMap contributors',
+            backgroundColor: const Color(0xCCFFFFFF),
+          ),
+        ),
       ],
     );
   }

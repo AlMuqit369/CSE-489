@@ -66,7 +66,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Messages')),
+      appBar: AppBar(title: const Text('Messages')),
       body: RefreshIndicator(onRefresh: chats.load, child: body),
     );
   }
@@ -95,7 +95,7 @@ class _ChatTile extends StatelessWidget {
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: AppColors.mint,
+            backgroundColor: AppColors.sand,
             child: customer
                 ? const Icon(Icons.storefront_outlined, color: AppColors.primary)
                 : Text(title.isEmpty ? '?' : title[0].toUpperCase(),

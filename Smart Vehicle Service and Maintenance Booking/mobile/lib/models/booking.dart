@@ -9,11 +9,11 @@ import 'review.dart';
 import 'vehicle.dart';
 
 enum BookingStatus {
-  pending('pending', 'Pending', 'Waiting for the garage to confirm', AppColors.accent, Icons.hourglass_top),
+  pending('pending', 'Pending', 'Waiting for the garage to confirm', AppColors.pending, Icons.hourglass_top),
   confirmed('confirmed', 'Confirmed', 'Garage confirmed your booking', AppColors.primary, Icons.event_available),
   inspection('inspection', 'Inspection', 'Vehicle is being inspected', AppColors.primary, Icons.search),
   quotationPending('quotation_pending', 'Awaiting approval', "Quotation sent, waiting for the customer's approval",
-      AppColors.accent, Icons.request_quote),
+      AppColors.pending, Icons.request_quote),
   approved('approved', 'Approved', 'Quotation approved, repair can start', AppColors.primary, Icons.thumb_up_alt_outlined),
   inProgress('in_progress', 'In progress', 'Service in progress', Color(0xFF2D6CDF), Icons.build_circle_outlined),
   completed('completed', 'Completed', 'Repair work completed', Color(0xFF2E7D32), Icons.check_circle_outline),

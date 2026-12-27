@@ -12,6 +12,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'admin_garage_details_screen.dart';
 import 'admin_widgets.dart';
+import '../../widgets/glass.dart';
 
 /// Admin tab: the garage verification queue and all garages by status.
 class AdminGaragesScreen extends StatefulWidget {
@@ -78,7 +79,7 @@ class _AdminGaragesScreenState extends State<AdminGaragesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Garage verification')),
+      appBar: AppBar(title: const Text('Garage verification')),
       body: Column(
         children: [
           AdminSearchField(
@@ -123,7 +124,7 @@ class _AdminGaragesScreenState extends State<AdminGaragesScreen> {
       ]);
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + bottomInset(context)),
       itemCount: _garages.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, i) {
@@ -185,7 +186,7 @@ class AdminGarageCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Waiting since ${formatDate(garage.createdAt!)}',
-              style: const TextStyle(color: AppColors.accent, fontSize: 12, fontWeight: FontWeight.w600),
+              style: const TextStyle(color: AppColors.pending, fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ] else if (g.statusNote != null) ...[
             const SizedBox(height: 4),

@@ -8,7 +8,7 @@ double _num(Object? v) => v == null ? 0 : (v as num).toDouble();
 /// Condition of one checklist item in an inspection report.
 enum FindingCondition {
   good('good', 'Good', Color(0xFF2E7D32), Icons.check_circle_outline),
-  attention('attention', 'Needs attention', AppColors.accent, Icons.error_outline),
+  attention('attention', 'Needs attention', AppColors.pending, Icons.error_outline),
   urgent('urgent', 'Urgent', AppColors.error, Icons.warning_amber_rounded);
 
   const FindingCondition(this.apiValue, this.label, this.color, this.icon);
@@ -122,8 +122,8 @@ class QuotationItem {
 
 enum QuotationStatus {
   draft('draft', 'Draft', AppColors.muted),
-  sent('sent', 'Waiting for approval', AppColors.accent),
-  revisionRequested('revision_requested', 'Changes requested', AppColors.accent),
+  sent('sent', 'Waiting for approval', AppColors.pending),
+  revisionRequested('revision_requested', 'Changes requested', AppColors.pending),
   approved('approved', 'Approved', Color(0xFF2E7D32)),
   rejected('rejected', 'Declined', AppColors.error),
   expired('expired', 'Expired', AppColors.muted);

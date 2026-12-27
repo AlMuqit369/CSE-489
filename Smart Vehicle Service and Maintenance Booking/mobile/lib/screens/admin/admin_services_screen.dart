@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../garage_owner/service_request_widgets.dart' show serviceRequestTerms;
 import 'admin_widgets.dart';
+import '../../widgets/glass.dart';
 
 /// Admin tab: new services shops asked for (approve or reject) and the
 /// service catalogue garages pick from.
@@ -62,7 +63,7 @@ class _AdminServicesScreenState extends State<AdminServicesScreen> {
   }
 
   Future<void> _openForm([AdminService? service]) async {
-    final saved = await showDialog<AdminService>(
+    final saved = await showGlassDialog<AdminService>(
       context: context,
       builder: (_) => ServiceFormDialog(service: service),
     );
@@ -72,7 +73,7 @@ class _AdminServicesScreenState extends State<AdminServicesScreen> {
   }
 
   Future<void> _approve(ServiceRequest r) async {
-    final done = await showDialog<ServiceRequest>(
+    final done = await showGlassDialog<ServiceRequest>(
       context: context,
       builder: (_) => ApproveServiceDialog(request: r, services: _services),
     );
@@ -181,7 +182,7 @@ class _AdminServicesScreenState extends State<AdminServicesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Service catalogue')),
+      appBar: AppBar(title: const Text('Service catalogue')),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('admin-add-service'),
         onPressed: () => _openForm(),
@@ -205,7 +206,7 @@ class _AdminServicesScreenState extends State<AdminServicesScreen> {
     }
     final active = _services.where((s) => s.isActive).length;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 96 + bottomInset(context)),
       children: [
         if (_requests.isNotEmpty) ...[
           Text(
@@ -481,6 +482,7 @@ class _ApproveServiceDialogState extends State<ApproveServiceDialog> {
                 ),
               ] else
                 DropdownButtonFormField<int>(
+                  dropdownColor: Colors.white,
                   key: const Key('approve-existing'),
                   initialValue: _existingId,
                   isExpanded: true,

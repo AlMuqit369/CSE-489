@@ -127,7 +127,6 @@ class _ReminderFormScreenState extends State<ReminderFormScreen> {
     final dateError = _serverErrors['due_date'];
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: Text(_isEdit ? 'Edit reminder' : 'New reminder'),
       ),
       body: SafeArea(

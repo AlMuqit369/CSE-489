@@ -63,7 +63,7 @@ class _RoadsideListScreenState extends State<RoadsideListScreen> {
     final done = _done;
     final current = controller.current;
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: Text(shop ? 'Roadside requests' : 'Roadside help')),
+      appBar: AppBar(title: Text(shop ? 'Roadside requests' : 'Roadside help')),
       floatingActionButton: !shop && controller.hasLoaded && current == null
           ? FloatingActionButton.extended(
               key: const Key('roadside-ask'),
@@ -185,8 +185,8 @@ class _RequestTile extends StatelessWidget {
             StatusPill(
               // A finished job still waiting for the money stands out.
               label: r.actions.canPay || r.actions.canMarkCash ? 'To pay' : r.statusLabel,
-              color: r.actions.canPay || r.actions.canMarkCash ? AppColors.accent : switch (r.status) {
-                RoadsideStatus.open => AppColors.accent,
+              color: r.actions.canPay || r.actions.canMarkCash ? AppColors.pending : switch (r.status) {
+                RoadsideStatus.open => AppColors.pending,
                 RoadsideStatus.cancelled => AppColors.error,
                 RoadsideStatus.completed => AppColors.muted,
                 _ => AppColors.primary,

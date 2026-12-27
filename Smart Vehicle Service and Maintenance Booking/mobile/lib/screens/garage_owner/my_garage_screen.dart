@@ -16,6 +16,7 @@ import 'roadside_settings_screen.dart';
 import '../reviews/garage_reviews_screen.dart';
 import '../reviews/review_widgets.dart';
 import 'mechanics_screen.dart';
+import '../../widgets/glass.dart';
 
 /// Garage owner tab: set up the garage profile, its service menu and
 /// mechanics, read and answer customer reviews, and open or switch branches.
@@ -93,9 +94,8 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
 
   Future<void> _chooseBranch() async {
     final current = _garage;
-    final picked = await showModalBottomSheet<Garage>(
+    final picked = await showGlassSheet<Garage>(
       context: context,
-      showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: ListView(
           shrinkWrap: true,
@@ -156,7 +156,7 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
       ]);
     } else {
       body = ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 32 + bottomInset(context)),
         children: [
           if (_branches.length > 1) ...[
             AppCard(
@@ -190,7 +190,7 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
                     ),
                     g.isVerified
                         ? const StatusPill(label: 'Verified', color: AppColors.primary, icon: Icons.verified)
-                        : StatusPill(label: g.status.label, color: AppColors.accent),
+                        : StatusPill(label: g.status.label, color: AppColors.pending),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -402,7 +402,7 @@ class _MyGarageScreenState extends State<MyGarageScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('My garage')),
+      appBar: AppBar(title: const Text('My garage')),
       body: RefreshIndicator(onRefresh: _load, child: body),
     );
   }

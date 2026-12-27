@@ -77,6 +77,7 @@ class LineItemCard extends StatelessWidget {
             Row(
               children: [
                 DropdownButton<QuoteItemType>(
+                  dropdownColor: Colors.white,
                   key: Key('$keyPrefix-line-$i-type'),
                   value: line.type,
                   underline: const SizedBox.shrink(),

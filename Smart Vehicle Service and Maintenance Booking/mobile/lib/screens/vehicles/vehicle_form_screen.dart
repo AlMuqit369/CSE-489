@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../../models/vehicle.dart';
 import '../../services/api_client.dart';
 import '../../state/vehicles_controller.dart';
-import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
 import '../../widgets/auth_shell.dart';
 
@@ -91,7 +90,6 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: Text(_isEdit ? 'Edit vehicle' : 'Add vehicle'),
       ),
       body: SafeArea(

@@ -102,7 +102,7 @@ class _InvoiceBuilderScreenState extends State<InvoiceBuilderScreen> {
     final input = _input;
     final fromQuote = widget.booking.invoiceDraft?.fromQuotation ?? false;
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('New invoice')),
+      appBar: AppBar(title: const Text('New invoice')),
       body: Form(
         key: _formKey,
         child: ListView(

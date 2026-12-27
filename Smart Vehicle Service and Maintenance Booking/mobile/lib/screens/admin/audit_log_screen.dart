@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../models/admin.dart';
 import '../../services/admin_api.dart';
 import '../../services/api_client.dart';
-import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'admin_widgets.dart';
 
@@ -76,7 +75,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Activity log')),
+      appBar: AppBar(title: const Text('Activity log')),
       body: Column(
         children: [
           FilterChips<String?>(

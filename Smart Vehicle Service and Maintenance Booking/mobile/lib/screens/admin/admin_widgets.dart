@@ -12,7 +12,7 @@ String formatDateTime(DateTime d) => '${d.day} ${monthShort(d)} ${d.year}, ${for
 
 Color garageStatusColor(GarageStatus s) => switch (s) {
       GarageStatus.verified => AppColors.primary,
-      GarageStatus.pending => AppColors.accent,
+      GarageStatus.pending => AppColors.pending,
       GarageStatus.rejected => AppColors.error,
       GarageStatus.suspended => AppColors.error,
     };

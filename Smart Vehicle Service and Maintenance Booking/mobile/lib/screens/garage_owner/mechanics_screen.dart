@@ -108,7 +108,7 @@ class _MechanicsScreenState extends State<MechanicsScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Mechanics')),
+      appBar: AppBar(title: const Text('Mechanics')),
       floatingActionButton: list == null || list.isEmpty
           ? null
           : FloatingActionButton.extended(
@@ -127,7 +127,7 @@ class _MechanicsScreenState extends State<MechanicsScreen> {
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: m.isActive ? AppColors.mintDeep : AppColors.border,
+            backgroundColor: m.isActive ? AppColors.sage : AppColors.border,
             child: Text(m.initials, style: const TextStyle(color: AppColors.primaryDark)),
           ),
           const SizedBox(width: 14),
@@ -150,7 +150,7 @@ class _MechanicsScreenState extends State<MechanicsScreen> {
                     else
                       StatusPill(
                         label: m.activeJobs == 0 ? 'Free' : '${m.activeJobs} open job${m.activeJobs == 1 ? '' : 's'}',
-                        color: m.activeJobs == 0 ? AppColors.primary : AppColors.accent,
+                        color: m.activeJobs == 0 ? AppColors.primary : AppColors.pending,
                       ),
                     Text('${m.completedJobs} done', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
                   ],
@@ -255,7 +255,7 @@ class _AddMechanicScreenState extends State<AddMechanicScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Add mechanic')),
+      appBar: AppBar(title: const Text('Add mechanic')),
       body: Form(
         key: _form,
         child: ListView(

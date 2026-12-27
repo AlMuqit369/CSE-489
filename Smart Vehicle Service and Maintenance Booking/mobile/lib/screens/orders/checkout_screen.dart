@@ -114,7 +114,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final group = context.watch<CartController>().shop(widget.shopId);
     if (group == null) {
       return Scaffold(
-        appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Checkout')),
+        appBar: AppBar(title: const Text('Checkout')),
         body: const EmptyState(icon: Icons.shopping_cart_outlined, title: 'Nothing to check out'),
       );
     }
@@ -126,7 +126,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final tooFar = km != null && delivery.radiusKm != null && km > delivery.radiusKm!;
 
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Checkout')),
+      appBar: AppBar(title: const Text('Checkout')),
       body: Form(
         key: _form,
         child: ListView(

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'product.dart';
 
+import '../theme/app_theme.dart';
+
 double _num(Object? v) => (v as num?)?.toDouble() ?? 0;
 double? _optNum(Object? v) => (v as num?)?.toDouble();
 DateTime? _time(Object? v) => v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
@@ -15,9 +17,9 @@ String formatQty(double q) {
 
 /// Whether a part needs restocking (worked out by the API).
 enum StockStatus {
-  ok('ok', 'In stock', Color(0xFF1D7765), Icons.check_circle_outline),
-  low('low', 'Low stock', Color(0xFFEF9D4C), Icons.trending_down),
-  out('out', 'Out of stock', Color(0xFFC0392B), Icons.remove_shopping_cart_outlined);
+  ok('ok', 'In stock', AppColors.primary, Icons.check_circle_outline),
+  low('low', 'Low stock', AppColors.pending, Icons.trending_down),
+  out('out', 'Out of stock', AppColors.error, Icons.remove_shopping_cart_outlined);
 
   const StockStatus(this.apiValue, this.label, this.color, this.icon);
 

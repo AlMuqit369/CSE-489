@@ -61,7 +61,7 @@ class _DeliverySettingsScreenState extends State<DeliverySettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Home delivery')),
+      appBar: AppBar(title: const Text('Home delivery')),
       body: Form(
         key: _form,
         child: ListView(

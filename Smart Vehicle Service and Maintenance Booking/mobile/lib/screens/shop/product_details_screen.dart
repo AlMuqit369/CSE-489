@@ -64,14 +64,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     final p = _product;
     if (p == null) {
       return Scaffold(
-        appBar: AppBar(backgroundColor: AppColors.mint),
+        appBar: AppBar(),
         body: _error == null
             ? const Center(child: CircularProgressIndicator())
             : EmptyState(icon: Icons.remove_shopping_cart_outlined, title: 'Product not available', message: _error),
       );
     }
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Product'), actions: const [CartButton()]),
+      appBar: AppBar(title: const Text('Product'), actions: const [CartButton()]),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -103,7 +103,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     color: !p.inStock
                         ? AppColors.error
                         : p.fewLeft != null
-                            ? AppColors.accent
+                            ? AppColors.pending
                             : AppColors.primary,
                     icon: p.inStock ? Icons.check_circle_outline : Icons.remove_shopping_cart_outlined,
                   ),
@@ -241,7 +241,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       child: Row(
         children: [
           const CircleAvatar(
-            backgroundColor: AppColors.mint,
+            backgroundColor: AppColors.sand,
             child: Icon(Icons.storefront_outlined, color: AppColors.primary),
           ),
           const SizedBox(width: 12),

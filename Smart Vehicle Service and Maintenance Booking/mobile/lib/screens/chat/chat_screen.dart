@@ -166,7 +166,6 @@ class _ChatScreenState extends State<ChatScreen> {
     final customer = _isCustomer;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         titleSpacing: 0,
         title: c == null
             ? const Text('Chat')
@@ -277,7 +276,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _attachment(Product p) {
     return Container(
       key: const Key('chat-attachment'),
-      color: Colors.white,
+      color: AppColors.glassFill,
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 0),
       child: Row(
         children: [
@@ -308,7 +307,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _composer({required bool enabled}) {
     return Container(
-      color: Colors.white,
+      color: AppColors.glassFill,
       padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -380,7 +379,7 @@ class _Bubble extends StatelessWidget {
                 key: Key('chat-message-${m.id}'),
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                 decoration: BoxDecoration(
-                  color: mine ? AppColors.primary : Colors.white,
+                  color: mine ? AppColors.primary : const Color(0xBFFFFFFF),
                   borderRadius: BorderRadius.only(
                     topLeft: const Radius.circular(16),
                     topRight: const Radius.circular(16),
@@ -429,7 +428,7 @@ class _ProductCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = product;
     return Material(
-      color: mine ? Colors.white.withValues(alpha: 0.15) : AppColors.mint,
+      color: mine ? Colors.white.withValues(alpha: 0.15) : AppColors.sand,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         key: Key('chat-product-${p.id}'),

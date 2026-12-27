@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'glass.dart';
 
 /// Shared layout for the sign-in and create-account screens:
-/// mint gradient background, brand badge, title and a glass card.
+/// brand badge, title and a glass card.
 class AuthShell extends StatelessWidget {
   const AuthShell({
     super.key,
@@ -25,66 +26,43 @@ class AuthShell extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Scaffold(
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [AppColors.mintDeep, AppColors.mint, Colors.white],
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (showBack)
-                      IconButton(
-                        tooltip: 'Back',
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                        color: AppColors.primaryDark,
-                      )
-                    else
-                      const SizedBox(height: 24),
-                    const SizedBox(height: 8),
-                    const BrandBadge(),
-                    const SizedBox(height: 20),
-                    Text(title, style: theme.textTheme.headlineSmall),
-                    const SizedBox(height: 6),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.muted),
-                    ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (showBack)
+                    IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                      color: AppColors.primaryDark,
+                    )
+                  else
                     const SizedBox(height: 24),
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.78),
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: Colors.white),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.08),
-                            blurRadius: 30,
-                            offset: const Offset(0, 12),
-                          ),
-                        ],
-                      ),
-                      // Transparent Material so ink splashes (checkbox tiles,
-                      // buttons) render on top of the card's background.
-                      child: Material(type: MaterialType.transparency, child: child),
-                    ),
-                    if (footer != null) ...[
-                      const SizedBox(height: 20),
-                      footer!,
-                    ],
+                  const SizedBox(height: 8),
+                  const BrandBadge(),
+                  const SizedBox(height: 20),
+                  Text(title, style: theme.textTheme.headlineSmall),
+                  const SizedBox(height: 6),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.muted),
+                  ),
+                  const SizedBox(height: 24),
+                  Glass(
+                    radius: BorderRadius.circular(28),
+                    child: Padding(padding: const EdgeInsets.all(20), child: child),
+                  ),
+                  if (footer != null) ...[
+                    const SizedBox(height: 20),
+                    footer!,
                   ],
-                ),
+                ],
               ),
             ),
           ),

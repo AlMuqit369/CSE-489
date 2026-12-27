@@ -8,6 +8,7 @@ import '../../widgets/common.dart';
 import 'inventory_widgets.dart';
 import 'part_details_screen.dart';
 import 'part_form_screen.dart';
+import '../../widgets/glass.dart';
 
 /// Garage owner's "Inventory" tab: spare parts, stock levels and alerts.
 class InventoryScreen extends StatefulWidget {
@@ -83,11 +84,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Inventory')),
+      appBar: AppBar(title: const Text('Inventory')),
       body: RefreshIndicator(
         onRefresh: c.load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
+          padding: EdgeInsets.fromLTRB(20, 8, 20, 100 + bottomInset(context)),
           children: [
             Row(
               children: [

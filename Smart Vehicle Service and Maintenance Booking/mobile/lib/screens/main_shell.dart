@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/app_user.dart';
+import '../widgets/glass.dart';
 import 'admin/admin_garages_screen.dart';
 import 'admin/admin_services_screen.dart';
 import 'admin/admin_users_screen.dart';
@@ -11,6 +12,8 @@ import 'home/home_screen.dart';
 import 'inventory/inventory_screen.dart';
 import 'shop/shop_screen.dart';
 import 'vehicles/vehicles_screen.dart';
+
+import '../theme/app_theme.dart';
 
 class _Tab {
   const _Tab(this.label, this.icon, this.selectedIcon, this.screen, [this.shortcut]);
@@ -84,20 +87,45 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _index, children: [for (final t in _tabs) t.screen]),
+      // Pages scroll behind the floating glass bar; see [bottomInset].
+      extendBody: true,
+      body: Builder(
+        builder: (context) {
+          final media = MediaQuery.of(context);
+          return MediaQuery(
+            // Lifts the tabs' floating buttons above the bar as well.
+            data: media.copyWith(viewPadding: media.viewPadding.copyWith(bottom: media.padding.bottom)),
+            child: IndexedStack(index: _index, children: [for (final t in _tabs) t.screen]),
+          );
+        },
+      ),
       bottomNavigationBar: _tabs.length < 2
           ? null
-          : NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
-              destinations: [
-                for (final t in _tabs)
-                  NavigationDestination(
-                    icon: Icon(t.icon),
-                    selectedIcon: Icon(t.selectedIcon),
-                    label: t.label,
+          : SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Frosted(
+                radius: BorderRadius.circular(28),
+                child: Glass(
+                  radius: BorderRadius.circular(28),
+                  child: NavigationBar(
+                    height: 68,
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    indicatorColor: AppColors.selected,
+                    selectedIndex: _index,
+                    onDestinationSelected: (i) => setState(() => _index = i),
+                    destinations: [
+                      for (final t in _tabs)
+                        NavigationDestination(
+                          icon: Icon(t.icon),
+                          selectedIcon: Icon(t.selectedIcon),
+                          label: t.label,
+                        ),
+                    ],
                   ),
-              ],
+                ),
+              ),
             ),
     );
   }

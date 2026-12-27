@@ -25,6 +25,7 @@ import '../../widgets/common.dart';
 import '../vehicles/maintenance_widgets.dart';
 import '../vehicles/vehicle_details_screen.dart';
 import '../vehicles/vehicles_screen.dart';
+import '../../widgets/glass.dart';
 
 /// Tabs the home screen can jump to.
 enum HomeShortcut { garages, shop, bookings, vehicles, myGarage, inventory, adminGarages, adminServices }
@@ -44,7 +45,7 @@ class HomeScreen extends StatelessWidget {
   }
 
   Future<void> _confirmSignOut(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGlassDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Sign out?'),
@@ -68,7 +69,6 @@ class HomeScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         titleSpacing: 20,
         title: const Row(
           children: [
@@ -108,7 +108,7 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + bottomInset(context)),
         children: [
           Text(
             '${_greeting()}, ${user.firstName}',
@@ -313,7 +313,7 @@ class HomeScreen extends StatelessWidget {
                   children: [
                     CircleAvatar(
                       radius: 24,
-                      backgroundColor: AppColors.mintDeep,
+                      backgroundColor: AppColors.sage,
                       child: Text(
                         user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : '?',
                         style: const TextStyle(
@@ -370,7 +370,8 @@ class _VehicleSnapshot extends StatelessWidget {
       key: const Key('home-vehicle-card'),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primaryDark]),
+        gradient: AppColors.heroGradient,
+        border: Border.all(color: AppColors.heroBorder),
         borderRadius: BorderRadius.circular(24),
       ),
       child: vehicle == null

@@ -16,7 +16,7 @@ class ProductImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final placeholder = ColoredBox(
-      color: AppColors.mint,
+      color: AppColors.sand,
       child: Center(
         child: Icon(category?.icon ?? Icons.inventory_2_outlined, size: iconSize, color: AppColors.primary),
       ),
@@ -82,7 +82,7 @@ class DiscountBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(6)),
+      decoration: BoxDecoration(color: AppColors.sale, borderRadius: BorderRadius.circular(6)),
       child: Text(
         '$percent% off',
         style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
@@ -111,9 +111,6 @@ class ProductCard extends StatelessWidget {
       key: Key('product-${p.id}'),
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      color: Colors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: InkWell(
         onTap: onTap,
         child: Column(
@@ -130,7 +127,7 @@ class ProductCard extends StatelessWidget {
                     Container(
                       color: Colors.white.withValues(alpha: 0.6),
                       alignment: Alignment.center,
-                      child: const StatusPill(label: 'Out of stock', color: Color(0xFFC0392B)),
+                      child: const StatusPill(label: 'Out of stock', color: AppColors.error),
                     ),
                 ],
               ),

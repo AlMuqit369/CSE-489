@@ -7,14 +7,14 @@ import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/glass.dart';
 
 /// Garage owner: choose which mechanic gets the job. Returns the chosen
 /// mechanic's id and an optional note for them, or null if dismissed.
 Future<(int, String)?> pickMechanic(BuildContext context, {int? currentId}) {
-  return showModalBottomSheet<(int, String)>(
+  return showGlassSheet<(int, String)>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
     builder: (_) => _MechanicPicker(currentId: currentId),
   );
 }
@@ -83,7 +83,7 @@ class _MechanicPickerState extends State<_MechanicPicker> {
                       contentPadding: EdgeInsets.zero,
                       enabled: m.id != widget.currentId,
                       leading: CircleAvatar(
-                        backgroundColor: AppColors.mintDeep,
+                        backgroundColor: AppColors.sage,
                         child: Text(m.initials, style: const TextStyle(color: AppColors.primaryDark)),
                       ),
                       title: Text(m.fullName),
@@ -126,7 +126,7 @@ class _MechanicPickerState extends State<_MechanicPicker> {
 /// Garage owner or mechanic: write a progress note. Returns the message and
 /// an optional percentage, or null if dismissed.
 Future<(String, int?)?> askRepairUpdate(BuildContext context, {int? currentProgress}) {
-  return showDialog<(String, int?)>(
+  return showGlassDialog<(String, int?)>(
     context: context,
     builder: (_) => _RepairUpdateDialog(currentProgress: currentProgress),
   );
@@ -250,7 +250,7 @@ class RepairProgressCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: percent / 100,
                 minHeight: 10,
-                backgroundColor: AppColors.mintDeep,
+                backgroundColor: AppColors.sage,
               ),
             ),
             if (b.repairUpdates.isNotEmpty) const SizedBox(height: 16),

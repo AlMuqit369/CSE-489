@@ -151,7 +151,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
     final vehicle = context.watch<VehiclesController>().vehicles.where((v) => v.id == _id).firstOrNull;
     if (vehicle == null) {
       return Scaffold(
-        appBar: AppBar(backgroundColor: AppColors.mint),
+        appBar: AppBar(),
         body: const EmptyState(icon: Icons.directions_car_outlined, title: 'This vehicle was removed'),
       );
     }
@@ -243,7 +243,6 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: Text(vehicle.displayName),
         actions: [
           IconButton(
@@ -292,7 +291,8 @@ class _Header extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primaryDark]),
+        gradient: AppColors.heroGradient,
+        border: Border.all(color: AppColors.heroBorder),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Column(

@@ -61,7 +61,7 @@ class _RoadsideSettingsScreenState extends State<RoadsideSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Roadside help')),
+      appBar: AppBar(title: const Text('Roadside help')),
       body: Form(
         key: _form,
         child: ListView(

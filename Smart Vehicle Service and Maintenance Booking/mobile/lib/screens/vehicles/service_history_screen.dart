@@ -89,7 +89,6 @@ class _ServiceHistoryScreenState extends State<ServiceHistoryScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: Text('${widget.vehicle.displayName} history'),
       ),
       body: RefreshIndicator(onRefresh: _load, child: body),

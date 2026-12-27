@@ -146,7 +146,6 @@ class _ServiceRecordFormScreenState extends State<ServiceRecordFormScreen> {
     final w = _warranty;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: Text(_isEdit ? 'Edit service' : 'Log a service'),
         actions: [
           if (_isEdit)

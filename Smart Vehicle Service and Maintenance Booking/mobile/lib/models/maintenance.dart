@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 /// "YYYY-MM-DD" -> that day (local midnight), or null.
 DateTime? parseDay(Object? v) {
   final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(v?.toString() ?? '');
@@ -14,9 +16,9 @@ DateTime? _time(Object? v) => v == null ? null : DateTime.tryParse(v.toString())
 
 /// How close a reminder is, worked out by the API from the date and mileage.
 enum ReminderUrgency {
-  overdue('overdue', 'Overdue', Color(0xFFC0392B), Icons.error_outline),
-  soon('soon', 'Soon', Color(0xFFEF9D4C), Icons.schedule),
-  planned('planned', 'Planned', Color(0xFF1D7765), Icons.event_available_outlined);
+  overdue('overdue', 'Overdue', AppColors.error, Icons.error_outline),
+  soon('soon', 'Soon', AppColors.pending, Icons.schedule),
+  planned('planned', 'Planned', AppColors.primary, Icons.event_available_outlined);
 
   const ReminderUrgency(this.apiValue, this.label, this.color, this.icon);
 

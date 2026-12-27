@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/review.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/glass.dart';
 
 const _starColor = AppColors.accent;
 
@@ -171,7 +172,7 @@ class ReviewSummaryCard extends StatelessWidget {
                               child: LinearProgressIndicator(
                                 value: summary.count == 0 ? 0 : summary.countFor(stars) / summary.count,
                                 minHeight: 8,
-                                backgroundColor: AppColors.mintDeep,
+                                backgroundColor: AppColors.sage,
                                 color: selectedStars == null || selectedStars == stars ? _starColor : AppColors.border,
                               ),
                             ),
@@ -226,7 +227,7 @@ class ReviewTile extends StatelessWidget {
               if (showAuthor) ...[
                 CircleAvatar(
                   radius: 16,
-                  backgroundColor: AppColors.mintDeep,
+                  backgroundColor: AppColors.sage,
                   child: Text(
                     r.customerName.isEmpty ? '?' : r.customerName[0].toUpperCase(),
                     style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700),
@@ -270,7 +271,7 @@ class ReviewTile extends StatelessWidget {
               key: Key('review-${r.id}-reply'),
               width: double.infinity,
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: AppColors.mint, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: AppColors.sand, borderRadius: BorderRadius.circular(12)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -303,7 +304,7 @@ class ReviewTile extends StatelessWidget {
 
 /// Customer: rate the garage (or change an earlier review).
 Future<ReviewInput?> askReview(BuildContext context, {required String garageName, Review? initial, int rating = 0}) =>
-    showDialog<ReviewInput>(
+    showGlassDialog<ReviewInput>(
       context: context,
       builder: (_) => _ReviewDialog(garageName: garageName, initial: initial, rating: initial?.rating ?? rating),
     );
@@ -397,7 +398,7 @@ class _ReviewDialogState extends State<_ReviewDialog> {
 
 /// Garage owner: a public reply to a review.
 Future<String?> askReply(BuildContext context, {String? initial}) =>
-    showDialog<String>(context: context, builder: (_) => _ReplyDialog(initial: initial));
+    showGlassDialog<String>(context: context, builder: (_) => _ReplyDialog(initial: initial));
 
 class _ReplyDialog extends StatefulWidget {
   const _ReplyDialog({this.initial});

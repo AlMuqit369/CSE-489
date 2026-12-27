@@ -18,7 +18,7 @@ class CartScreen extends StatelessWidget {
     final cart = context.watch<CartController>();
     final shops = cart.shops;
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Cart')),
+      appBar: AppBar(title: const Text('Cart')),
       body: shops.isEmpty
           ? const EmptyState(
               icon: Icons.shopping_cart_outlined,

@@ -5,6 +5,7 @@ import '../../models/maintenance.dart';
 import '../../models/vehicle.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/glass.dart';
 
 /// "12 Jan 2027"
 String shortDate(DateTime d) => '${d.day} ${monthShort(d)} ${d.year}';
@@ -164,7 +165,7 @@ class ServiceRecordTile extends StatelessWidget {
           Container(
             width: 48,
             padding: const EdgeInsets.symmetric(vertical: 6),
-            decoration: BoxDecoration(color: AppColors.mintDeep, borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(color: AppColors.sage, borderRadius: BorderRadius.circular(12)),
             child: Column(
               children: [
                 Text(
@@ -213,7 +214,7 @@ class ServiceRecordTile extends StatelessWidget {
                       ),
                     StatusPill(
                       label: r.fromBooking ? 'Booked · ${r.bookingCode ?? 'in app'}' : 'Logged by you',
-                      color: r.fromBooking ? AppColors.accent : AppColors.muted,
+                      color: r.fromBooking ? AppColors.pending : AppColors.muted,
                       icon: r.fromBooking ? Icons.receipt_long_outlined : Icons.edit_note,
                     ),
                   ],
@@ -249,7 +250,7 @@ class SectionHeader extends StatelessWidget {
 final _digits = [FilteringTextInputFormatter.digitsOnly];
 
 /// Asks for the odometer reading. Returns null if cancelled.
-Future<int?> askMileage(BuildContext context, Vehicle vehicle) => showDialog<int>(
+Future<int?> askMileage(BuildContext context, Vehicle vehicle) => showGlassDialog<int>(
   context: context,
   builder: (_) => _MileageDialog(vehicle: vehicle),
 );
@@ -308,7 +309,7 @@ typedef ReminderDoneAnswer = ({int? odometerKm, bool addToHistory});
 
 /// Asks for the reading when the work was done, and whether to log it.
 Future<ReminderDoneAnswer?> askReminderDone(BuildContext context, Reminder reminder, Vehicle vehicle) =>
-    showDialog<ReminderDoneAnswer>(
+    showGlassDialog<ReminderDoneAnswer>(
       context: context,
       builder: (_) => _DoneDialog(reminder: reminder, vehicle: vehicle),
     );
@@ -391,7 +392,7 @@ class _DoneDialogState extends State<_DoneDialog> {
 
 /// Asks before deleting. Returns true to go ahead.
 Future<bool> confirmDelete(BuildContext context, {required String title, required String message}) async =>
-    await showDialog<bool>(
+    await showGlassDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),

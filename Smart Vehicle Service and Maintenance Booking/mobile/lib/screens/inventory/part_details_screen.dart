@@ -11,6 +11,7 @@ import '../../widgets/common.dart';
 import '../../widgets/product_widgets.dart';
 import 'inventory_widgets.dart';
 import 'part_form_screen.dart';
+import '../../widgets/glass.dart';
 
 /// One part: stock level, stock in / out / count, details and its ledger.
 class PartDetailsScreen extends StatefulWidget {
@@ -87,9 +88,8 @@ class _PartDetailsScreenState extends State<PartDetailsScreen> {
     final picker = context.read<PhotoPicker>();
     var camera = false;
     if (picker.hasCamera) {
-      final choice = await showModalBottomSheet<bool>(
+      final choice = await showGlassSheet<bool>(
         context: context,
-        showDragHandle: true,
         builder: (ctx) => SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -132,9 +132,8 @@ class _PartDetailsScreenState extends State<PartDetailsScreen> {
 
   Future<void> _photoMenu(Part p, ProductPhoto photo) async {
     final isCover = p.photos.first.id == photo.id;
-    final action = await showModalBottomSheet<String>(
+    final action = await showGlassSheet<String>(
       context: context,
-      showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -268,7 +267,7 @@ class _PartDetailsScreenState extends State<PartDetailsScreen> {
 
   Future<void> _setArchived(Part p, bool archive) async {
     if (archive) {
-      final ok = await showDialog<bool>(
+      final ok = await showGlassDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text('Archive ${p.name}?'),
@@ -306,7 +305,7 @@ class _PartDetailsScreenState extends State<PartDetailsScreen> {
     final p = _part;
     if (p == null) {
       return Scaffold(
-        appBar: AppBar(backgroundColor: AppColors.mint),
+        appBar: AppBar(),
         body: _error == null
             ? const Center(child: CircularProgressIndicator())
             : EmptyState(icon: Icons.cloud_off_outlined, title: 'Could not load the part', message: _error),
@@ -322,7 +321,6 @@ class _PartDetailsScreenState extends State<PartDetailsScreen> {
     ];
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: Text(p.name),
         actions: [
           IconButton(key: const Key('part-edit'), tooltip: 'Edit', onPressed: () => _edit(p), icon: const Icon(Icons.edit_outlined)),

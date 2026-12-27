@@ -9,9 +9,10 @@ import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
 import '../../widgets/common.dart';
 import '../../widgets/reason_dialog.dart';
+import '../../widgets/glass.dart';
 
 Color serviceRequestColor(ServiceRequestStatus s) => switch (s) {
-  ServiceRequestStatus.pending => AppColors.accent,
+  ServiceRequestStatus.pending => AppColors.pending,
   ServiceRequestStatus.approved => AppColors.primary,
   ServiceRequestStatus.rejected => AppColors.error,
   ServiceRequestStatus.withdrawn => AppColors.muted,
@@ -50,7 +51,7 @@ class _ServiceRequestsSectionState extends State<ServiceRequestsSection> {
   }
 
   Future<void> _ask() async {
-    final created = await showDialog<ServiceRequest>(context: context, builder: (_) => const RequestServiceDialog());
+    final created = await showGlassDialog<ServiceRequest>(context: context, builder: (_) => const RequestServiceDialog());
     if (created == null || !mounted) return;
     showSnack(context, 'Sent to the admin. You will see the answer here.');
     setState(() => _requests = [created, ...?_requests]);

@@ -137,7 +137,7 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
   Widget build(BuildContext context) {
     final g = _garage;
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Garage details')),
+      appBar: AppBar(title: const Text('Garage details')),
       body: g == null
           ? Center(
               child: _error == null
@@ -212,7 +212,8 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primaryDark]),
+        gradient: AppColors.heroGradient,
+        border: Border.all(color: AppColors.heroBorder),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
@@ -333,7 +334,7 @@ class _GarageDetailsScreenState extends State<GarageDetailsScreen> {
           zoom: 15,
           fitPins: true,
           pins: [
-            if (widget.near != null) MapPin(point: widget.near!, icon: Icons.person_pin_circle, color: AppColors.accent),
+            if (widget.near != null) MapPin(point: widget.near!, icon: Icons.person_pin_circle, color: AppColors.clay),
             MapPin(point: g.location!, icon: Icons.location_on, color: AppColors.error),
           ],
         ),

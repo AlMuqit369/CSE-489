@@ -213,7 +213,7 @@ class _PartFormScreenState extends State<PartFormScreen> {
   Widget build(BuildContext context) {
     const gap = SizedBox(height: 12);
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: Text(_isEdit ? 'Edit part' : 'Add part')),
+      appBar: AppBar(title: Text(_isEdit ? 'Edit part' : 'Add part')),
       body: SafeArea(
         child: Form(
           key: _formKey,

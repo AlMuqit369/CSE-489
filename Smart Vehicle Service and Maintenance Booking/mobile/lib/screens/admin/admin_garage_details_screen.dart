@@ -105,7 +105,7 @@ class _AdminGarageDetailsScreenState extends State<AdminGarageDetailsScreen> {
   Widget build(BuildContext context) {
     final g = _garage;
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Garage review')),
+      appBar: AppBar(title: const Text('Garage review')),
       body: g == null
           ? Center(
               child: _loading
@@ -260,7 +260,6 @@ class _AdminGarageDetailsScreenState extends State<AdminGarageDetailsScreen> {
     }
     return SafeArea(
       child: Container(
-        color: Colors.white,
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
         child: Row(
           children: [

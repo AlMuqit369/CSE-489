@@ -7,6 +7,7 @@ import '../services/location_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/shop_map.dart';
+import '../widgets/glass.dart';
 
 /// Opens the picker for "where you are" (used when GPS is not available).
 Future<GeoPoint?> pickMyLocation(BuildContext context, {GeoPoint? initial}) {
@@ -34,7 +35,7 @@ Future<(GeoPoint, bool)?> askMyLocation(
   } on LocationException catch (e) {
     if (!context.mounted) return null;
     onGpsFailed?.call();
-    final pick = await showDialog<bool>(
+    final pick = await showGlassDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Location not available'),
@@ -99,7 +100,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: Text(widget.title)),
+      appBar: AppBar(title: Text(widget.title)),
       body: Column(
         children: [
           Padding(

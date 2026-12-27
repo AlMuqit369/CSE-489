@@ -6,6 +6,7 @@ import '../../state/cart_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'cart_screen.dart';
+import '../../widgets/glass.dart';
 
 /// "Delivery ৳80 · up to 15 km", "Free delivery" or "Pickup only".
 String deliveryLabel(DeliveryTerms d) {
@@ -20,7 +21,7 @@ String formatWhen(DateTime t) =>
     '${DateUtils.isSameDay(t, DateTime.now()) ? 'Today' : formatDate(t)}, ${formatTime(t)}';
 
 Color orderStatusColor(OrderStatus s) => switch (s) {
-  OrderStatus.placed => AppColors.accent,
+  OrderStatus.placed => AppColors.pending,
   OrderStatus.cancelled => AppColors.error,
   OrderStatus.completed => AppColors.muted,
   _ => AppColors.primary,
@@ -60,7 +61,7 @@ class CartButton extends StatelessWidget {
 /// for. Returns the method and whether to succeed, or null if closed.
 Future<(OnlinePayVia, bool)?> showSandboxPayment(BuildContext context, double amount) {
   var via = OnlinePayVia.mobileBanking;
-  return showDialog<(OnlinePayVia, bool)>(
+  return showGlassDialog<(OnlinePayVia, bool)>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(

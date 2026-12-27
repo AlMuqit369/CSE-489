@@ -240,7 +240,6 @@ class _GarageProfileFormScreenState extends State<GarageProfileFormScreen> {
     final hoursError = _hoursError();
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: Text(widget.newBranch
             ? 'Open a new branch'
             : widget.garage == null

@@ -136,7 +136,6 @@ class _RequestHelpScreenState extends State<RequestHelpScreen> {
     final helpers = _helpers;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: const Text('Roadside help'),
         actions: [
           IconButton(
@@ -294,6 +293,7 @@ class _RequestHelpScreenState extends State<RequestHelpScreen> {
             if (vehicles.isNotEmpty) ...[
               const SizedBox(height: 8),
               DropdownButtonFormField<int?>(
+                dropdownColor: Colors.white,
                 key: const Key('help-vehicle'),
                 initialValue: _vehicleId,
                 decoration: const InputDecoration(labelText: 'Vehicle'),

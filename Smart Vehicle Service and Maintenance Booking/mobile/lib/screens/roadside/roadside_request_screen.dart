@@ -18,6 +18,7 @@ import '../../widgets/shop_map.dart';
 import '../chat/chat_screen.dart';
 import '../orders/order_widgets.dart' show AmountRow, formatWhen, showSandboxPayment;
 import 'request_help_screen.dart';
+import '../../widgets/glass.dart';
 
 /// One roadside request. The customer follows it (who is coming, ETA, call
 /// them, pay at the end); a shop owner accepts it, updates it and finishes
@@ -125,7 +126,7 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
   }
 
   Future<void> _complete(RoadsideRequest r) async {
-    final result = await showDialog<(double, String, bool)>(
+    final result = await showGlassDialog<(double, String, bool)>(
       context: context,
       builder: (_) => _CompleteDialog(calloutFee: r.calloutFee ?? 0),
     );
@@ -185,7 +186,7 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
     final r = _request;
     if (r == null || (_error != null && _isShop && r.status == RoadsideStatus.open)) {
       return Scaffold(
-        appBar: AppBar(backgroundColor: AppColors.mint),
+        appBar: AppBar(),
         body: _error == null
             ? const Center(child: CircularProgressIndicator())
             : EmptyState(icon: Icons.car_crash_outlined, title: 'Request not available', message: _error),
@@ -197,7 +198,7 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
       if (r.shop?.location != null) MapPin(key: const Key('pin-shop'), point: r.shop!.location!, icon: Icons.storefront),
     ];
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: Text(r.code)),
+      appBar: AppBar(title: Text(r.code)),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -212,7 +213,7 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
                   key: const Key('roadside-status'),
                   label: r.statusLabel,
                   color: switch (r.status) {
-                    RoadsideStatus.open => AppColors.accent,
+                    RoadsideStatus.open => AppColors.pending,
                     RoadsideStatus.cancelled => AppColors.error,
                     RoadsideStatus.completed => AppColors.muted,
                     _ => AppColors.primary,
@@ -458,7 +459,7 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
               StatusPill(
                 key: const Key('roadside-payment-status'),
                 label: p.paid ? 'Paid' : 'Not paid yet',
-                color: p.paid ? AppColors.primary : AppColors.accent,
+                color: p.paid ? AppColors.primary : AppColors.pending,
               ),
             ],
           ),
@@ -479,6 +480,7 @@ class _RoadsideRequestScreenState extends State<RoadsideRequestScreen> {
       if (r.branches.length > 1) {
         out.addAll([
           DropdownButtonFormField<int>(
+            dropdownColor: Colors.white,
             key: const Key('roadside-branch'),
             isExpanded: true,
             initialValue: _branchId ?? r.branches.first.id,

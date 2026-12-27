@@ -111,7 +111,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final o = _order;
     if (o == null) {
       return Scaffold(
-        appBar: AppBar(backgroundColor: AppColors.mint),
+        appBar: AppBar(),
         body: _error == null
             ? const Center(child: CircularProgressIndicator())
             : EmptyState(icon: Icons.receipt_long_outlined, title: 'Order not found', message: _error),
@@ -119,7 +119,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     }
     final shop = _isShop;
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: Text(o.code)),
+      appBar: AppBar(title: Text(o.code)),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -329,7 +329,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                 color: switch (o.payment.status) {
                   OrderPayStatus.paid => AppColors.primary,
                   OrderPayStatus.refunded => AppColors.muted,
-                  OrderPayStatus.unpaid => AppColors.accent,
+                  OrderPayStatus.unpaid => AppColors.pending,
                 },
               ),
             ],

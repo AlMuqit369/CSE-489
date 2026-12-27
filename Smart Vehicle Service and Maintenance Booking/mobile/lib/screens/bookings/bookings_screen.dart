@@ -10,6 +10,7 @@ import '../../state/bookings_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'booking_details_screen.dart';
+import '../../widgets/glass.dart';
 
 /// Bookings tab.
 /// * Customer: Upcoming / History
@@ -49,7 +50,6 @@ class BookingsScreen extends StatelessWidget {
       length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: AppColors.mint,
           title: Text(isOwner ? 'Garage bookings' : isMechanic ? 'My jobs' : 'My bookings'),
           bottom: TabBar(
             tabs: [
@@ -84,7 +84,7 @@ class BookingsScreen extends StatelessWidget {
                                   ),
                                 ])
                               : ListView.separated(
-                                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                                  padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + bottomInset(context)),
                                   itemCount: t.$2.length,
                                   separatorBuilder: (_, _) => const SizedBox(height: 12),
                                   itemBuilder: (context, i) => BookingCard(
@@ -122,7 +122,7 @@ class BookingCard extends StatelessWidget {
           Container(
             width: 56,
             padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(color: AppColors.mintDeep, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: AppColors.sage, borderRadius: BorderRadius.circular(14)),
             child: Column(
               children: [
                 Text('${b.start.day}',
@@ -161,7 +161,7 @@ class BookingCard extends StatelessWidget {
                       Text(
                         '${formatBdt(b.invoiceBalance!)} due',
                         key: const Key('booking-card-due'),
-                        style: const TextStyle(fontSize: 12, color: AppColors.accent, fontWeight: FontWeight.w700),
+                        style: const TextStyle(fontSize: 12, color: AppColors.pending, fontWeight: FontWeight.w700),
                       )
                     else if (b.quotationTotal != null)
                       Text(

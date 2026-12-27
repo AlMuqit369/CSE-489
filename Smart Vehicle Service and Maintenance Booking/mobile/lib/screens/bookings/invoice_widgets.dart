@@ -5,6 +5,7 @@ import '../../models/invoice.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'line_item_editor.dart';
+import '../../widgets/glass.dart';
 
 /// The invoice as both sides see it: number, amount due, lines, totals and payments.
 class InvoiceCard extends StatelessWidget {
@@ -25,7 +26,7 @@ class InvoiceCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: paid ? const Color(0xFF2E7D32).withValues(alpha: 0.08) : AppColors.mintDeep,
+              color: paid ? const Color(0xFF2E7D32).withValues(alpha: 0.08) : AppColors.sage,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             child: Row(
@@ -197,7 +198,7 @@ class _PaymentRow extends StatelessWidget {
 
 /// Garage owner: record money received at the counter. Returns null if dismissed.
 Future<PaymentInput?> askPayment(BuildContext context, {required double balance}) =>
-    showDialog<PaymentInput>(context: context, builder: (_) => _PaymentDialog(balance: balance));
+    showGlassDialog<PaymentInput>(context: context, builder: (_) => _PaymentDialog(balance: balance));
 
 class _PaymentDialog extends StatefulWidget {
   const _PaymentDialog({required this.balance});
@@ -337,7 +338,7 @@ class _PayInvoicePanelState extends State<PayInvoicePanel> {
 
   Future<void> _pay() async {
     final method = _choice == PayChoice.card ? PaymentMethod.card : PaymentMethod.mobileBanking;
-    final outcome = await showDialog<bool>(
+    final outcome = await showGlassDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Sandbox payment'),

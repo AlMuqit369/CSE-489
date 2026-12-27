@@ -13,6 +13,7 @@ import '../../widgets/shop_map.dart';
 import '../location_picker_screen.dart';
 import '../reviews/review_widgets.dart';
 import 'garage_details_screen.dart';
+import '../../widgets/glass.dart';
 
 /// Customer tab: search garages by name/area, filter by service, and with
 /// "Near me" see how far each one is, nearest first, as a list or on a map.
@@ -128,7 +129,6 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: AppColors.mint,
         title: const Text('Find a garage'),
       ),
       body: Column(
@@ -259,6 +259,7 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
     return Stack(
       children: [
         ShopMap(
+          creditInset: bottomInset(context),
           key: const Key('garage-map'),
           center: center,
           zoom: 12,
@@ -266,7 +267,7 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
           fitPadding: const EdgeInsets.fromLTRB(48, 80, 48, 180), // room for the garage card
           onTap: (_) => setState(() => _selectedId = null),
           pins: [
-            if (_here != null) MapPin(point: _here!, icon: Icons.person_pin_circle, color: AppColors.accent),
+            if (_here != null) MapPin(point: _here!, icon: Icons.person_pin_circle, color: AppColors.clay),
             for (final g in onMap)
               MapPin(
                 key: Key('garage-pin-${g.id}'),
@@ -283,13 +284,17 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
             top: 8,
             left: 20,
             right: 20,
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Text(
-                  '${_garages.length - onMap.length} of ${_garages.length} not on the map yet',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            child: Frosted(
+              radius: BorderRadius.circular(16),
+              child: Glass(
+                radius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    '${_garages.length - onMap.length} of ${_garages.length} not on the map yet',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
                 ),
               ),
             ),
@@ -298,8 +303,10 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
           Positioned(
             left: 16,
             right: 16,
-            bottom: 28,
-            child: GarageCard(key: const Key('garage-map-card'), garage: selected, onTap: () => _open(selected)),
+            bottom: 28 + bottomInset(context),
+            child: Frosted(
+              child: GarageCard(key: const Key('garage-map-card'), garage: selected, onTap: () => _open(selected)),
+            ),
           ),
       ],
     );
@@ -340,7 +347,7 @@ class _FindGarageScreenState extends State<FindGarageScreen> {
       ]);
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + bottomInset(context)),
       itemCount: _garages.length + 1,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, i) {
@@ -375,7 +382,7 @@ class GarageCard extends StatelessWidget {
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: AppColors.mintDeep,
+              color: AppColors.sage,
               borderRadius: BorderRadius.circular(16),
             ),
             child: const Icon(Icons.garage_outlined, color: AppColors.primary, size: 28),
@@ -403,7 +410,7 @@ class GarageCard extends StatelessWidget {
                   children: [
                     garage.isVerified
                         ? const StatusPill(label: 'Verified', color: AppColors.primary, icon: Icons.verified)
-                        : StatusPill(label: garage.status.label, color: AppColors.accent),
+                        : StatusPill(label: garage.status.label, color: AppColors.pending),
                     Text(
                       '${garage.services.length} service${garage.services.length == 1 ? '' : 's'}',
                       style: const TextStyle(color: AppColors.muted, fontSize: 12),

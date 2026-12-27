@@ -118,7 +118,7 @@ class _GarageServicesScreenState extends State<GarageServicesScreen> {
     final selectedCount = _rows.values.where((r) => r.selected).length;
 
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Services & prices')),
+      appBar: AppBar(title: const Text('Services & prices')),
       body: catalogue == null
           ? Center(
               child: _error == null

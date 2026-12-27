@@ -8,8 +8,8 @@ double _num(Object? v) => v == null ? 0 : (v as num).toDouble();
 double _round2(double v) => (v * 100).roundToDouble() / 100;
 
 enum InvoiceStatus {
-  issued('issued', 'Unpaid', AppColors.accent),
-  partiallyPaid('partially_paid', 'Part paid', AppColors.accent),
+  issued('issued', 'Unpaid', AppColors.pending),
+  partiallyPaid('partially_paid', 'Part paid', AppColors.pending),
   paid('paid', 'Paid', Color(0xFF2E7D32)),
   voided('void', 'Void', AppColors.muted);
 
@@ -45,7 +45,7 @@ enum PaymentMethod {
 }
 
 enum PaymentStatus {
-  pending('pending', 'Pending', AppColors.accent),
+  pending('pending', 'Pending', AppColors.pending),
   succeeded('succeeded', 'Received', Color(0xFF2E7D32)),
   failed('failed', 'Failed', AppColors.error),
   refunded('refunded', 'Refunded', AppColors.muted);

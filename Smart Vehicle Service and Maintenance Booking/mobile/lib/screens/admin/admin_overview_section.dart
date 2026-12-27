@@ -94,7 +94,7 @@ class _AdminOverviewSectionState extends State<AdminOverviewSection> {
                 backgroundColor: (waiting > 0 ? AppColors.accent : AppColors.primary).withValues(alpha: 0.15),
                 child: Icon(
                   waiting > 0 ? Icons.pending_actions : Icons.task_alt,
-                  color: waiting > 0 ? AppColors.accent : AppColors.primary,
+                  color: waiting > 0 ? AppColors.pending : AppColors.primary,
                 ),
               ),
               const SizedBox(width: 12),
@@ -125,7 +125,7 @@ class _AdminOverviewSectionState extends State<AdminOverviewSection> {
               children: [
                 CircleAvatar(
                   backgroundColor: AppColors.accent.withValues(alpha: 0.15),
-                  child: const Icon(Icons.playlist_add, color: AppColors.accent),
+                  child: const Icon(Icons.playlist_add, color: AppColors.pending),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

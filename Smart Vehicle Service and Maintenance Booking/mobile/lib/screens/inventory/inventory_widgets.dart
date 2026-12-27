@@ -6,6 +6,7 @@ import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/product_widgets.dart';
+import '../../widgets/glass.dart';
 
 /// Digits with up to 2 decimals.
 final qtyFormatters = [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))];
@@ -167,7 +168,7 @@ Future<bool> askMovement(
   required MovementType type,
   required Future<void> Function(MovementInput input) submit,
 }) async =>
-    await showDialog<bool>(
+    await showGlassDialog<bool>(
       context: context,
       builder: (_) => _MovementDialog(part: part, type: type, submit: submit),
     ) ==

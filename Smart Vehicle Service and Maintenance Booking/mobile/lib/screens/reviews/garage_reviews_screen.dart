@@ -5,7 +5,6 @@ import '../../models/review.dart';
 import '../../services/api_client.dart';
 import '../../services/garage_api.dart';
 import '../../state/bookings_controller.dart';
-import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'review_widgets.dart';
 
@@ -89,7 +88,7 @@ class _GarageReviewsScreenState extends State<GarageReviewsScreen> {
   Widget build(BuildContext context) {
     final summary = _summary;
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: Text(widget.canReply ? 'Your reviews' : 'Reviews')),
+      appBar: AppBar(title: Text(widget.canReply ? 'Your reviews' : 'Reviews')),
       body: summary == null
           ? Center(
               child: _error == null

@@ -12,6 +12,7 @@ import '../../state/auth_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'admin_widgets.dart';
+import '../../widgets/glass.dart';
 
 /// Filter for the users list: a role, or deactivated accounts.
 enum _UserFilter { all, customers, garageOwners, admins, deactivated }
@@ -121,7 +122,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppColors.mint, title: const Text('Users')),
+      appBar: AppBar(title: const Text('Users')),
       body: Column(
         children: [
           AdminSearchField(
@@ -162,7 +163,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }
     final myId = context.read<AuthController>().user?.id;
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + bottomInset(context)),
       itemCount: _users.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, i) {
@@ -175,7 +176,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           child: Row(
             children: [
               CircleAvatar(
-                backgroundColor: u.isActive ? AppColors.mintDeep : AppColors.error.withValues(alpha: 0.12),
+                backgroundColor: u.isActive ? AppColors.sage : AppColors.error.withValues(alpha: 0.12),
                 child: Text(
                   u.fullName.isEmpty ? '?' : u.fullName[0].toUpperCase(),
                   style: TextStyle(

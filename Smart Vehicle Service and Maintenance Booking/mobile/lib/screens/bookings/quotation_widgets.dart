@@ -187,7 +187,7 @@ class QuotationCard extends StatelessWidget {
   Widget _note(IconData icon, String text) => Container(
     margin: const EdgeInsets.only(top: 10),
     padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(color: AppColors.mint, borderRadius: BorderRadius.circular(12)),
+    decoration: BoxDecoration(color: AppColors.sand, borderRadius: BorderRadius.circular(12)),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

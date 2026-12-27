@@ -6,17 +6,18 @@ import '../../services/api_client.dart';
 import '../../services/inventory_api.dart';
 import '../../theme/app_theme.dart';
 import '../inventory/inventory_widgets.dart';
+import '../../widgets/glass.dart';
 
 /// What the user chose in the use/return dialog.
 typedef PartChoice = ({int partId, String name, String unit, double quantity, String note});
 
 /// Asks which part to take from stock for a job, and how many.
 Future<PartChoice?> askUsePart(BuildContext context) =>
-    showDialog<PartChoice>(context: context, builder: (_) => const _UsePartDialog());
+    showGlassDialog<PartChoice>(context: context, builder: (_) => const _UsePartDialog());
 
 /// Asks how much of [used] to put back in stock.
 Future<PartChoice?> askReturnPart(BuildContext context, PartUsage used) =>
-    showDialog<PartChoice>(context: context, builder: (_) => _ReturnPartDialog(used: used));
+    showGlassDialog<PartChoice>(context: context, builder: (_) => _ReturnPartDialog(used: used));
 
 class _UsePartDialog extends StatefulWidget {
   const _UsePartDialog();
@@ -88,6 +89,7 @@ class _UsePartDialogState extends State<_UsePartDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DropdownButtonFormField<int>(
+            dropdownColor: Colors.white,
             key: const Key('use-part-pick'),
             initialValue: _part?.id,
             isExpanded: true,
