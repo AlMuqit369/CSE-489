@@ -23,6 +23,22 @@ function normalisePhone(value) {
   return digits.replace(/^\+?880(?=1)/, '0');
 }
 
+/** What is wrong with a new password, or null. */
+function newPasswordError(password) {
+  if (password.length < 8) return 'Password must be at least 8 characters.';
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    return 'Password must include at least one letter and one number.';
+  }
+  if (password.length > 72) return 'Password must be 72 characters or fewer.';
+  return null;
+}
+
+/** What is wrong with a normalised email address, or null. */
+function emailError(email) {
+  if (!EMAIL_RE.test(email)) return 'Enter a valid email address.';
+  return email.length > 190 ? 'Email is too long.' : null;
+}
+
 function validateRegistration(body) {
   const errors = {};
   const fullName = String(body.full_name || '').trim();
@@ -34,22 +50,33 @@ function validateRegistration(body) {
   if (fullName.length < 2) errors.full_name = 'Enter your full name.';
   else if (fullName.length > 120) errors.full_name = 'Name must be 120 characters or fewer.';
 
-  if (!EMAIL_RE.test(email)) errors.email = 'Enter a valid email address.';
-  else if (email.length > 190) errors.email = 'Email is too long.';
+  const emailProblem = emailError(email);
+  if (emailProblem) errors.email = emailProblem;
 
   if (!phone) errors.phone = 'Enter your mobile number.';
   else if (!BD_PHONE_RE.test(phone)) errors.phone = 'Enter an 11-digit mobile number, e.g. 01712345678.';
 
-  if (password.length < 8) errors.password = 'Password must be at least 8 characters.';
-  else if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-    errors.password = 'Password must include at least one letter and one number.';
-  } else if (password.length > 72) {
-    errors.password = 'Password must be 72 characters or fewer.';
-  }
+  const passwordProblem = newPasswordError(password);
+  if (passwordProblem) errors.password = passwordProblem;
 
   if (!SELF_REGISTER_ROLES.includes(role)) errors.role = 'Choose Customer or Garage owner.';
 
   return { errors, value: { fullName, email, phone, password, role } };
+}
+
+/** The new password form: { identifier, code, password }. */
+function validatePasswordReset(body) {
+  const errors = {};
+  const identifier = String(body.identifier || '').trim();
+  const code = String(body.code || '').replace(/\s/g, '');
+  const password = String(body.password || '');
+
+  if (!identifier) errors.identifier = 'Enter your email or phone number.';
+  if (!/^\d{6}$/.test(code)) errors.code = 'Enter the 6-digit code from the email.';
+  const passwordProblem = newPasswordError(password);
+  if (passwordProblem) errors.password = passwordProblem;
+
+  return { errors, value: { identifier, code, password } };
 }
 
 function validateLogin(body) {
@@ -734,6 +761,8 @@ module.exports = {
   FINDING_CONDITIONS,
   validateRegistration,
   validateLogin,
+  validatePasswordReset,
+  emailError,
   validateVehicle,
   validateGarage,
   validateGarageServices,

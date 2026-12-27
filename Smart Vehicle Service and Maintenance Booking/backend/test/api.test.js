@@ -44,6 +44,168 @@ describe('sign-in limit', () => {
   });
 });
 
+describe('password reset', () => {
+  const NEW = 'Brandnew99';
+  const forgot = (identifier) => api.call('POST', '/auth/forgot-password', { body: { identifier } });
+  const reset = (identifier, code, password = NEW) => api.call('POST', '/auth/reset-password', { body: { identifier, code, password } });
+  const login = (identifier, password) => api.call('POST', '/auth/login', { body: { identifier, password } });
+  const wrong = (code) => String((Number(code) + 1) % 1000000).padStart(6, '0');
+
+  it('sets a new password once, signs in, and signs out other devices', async () => {
+    const u = await api.user('customer');
+    assert.equal((await forgot(u.email.toUpperCase())).status, 200);
+    const code = await api.lastCode(u.email);
+    const [stored] = (await api.db.query('SELECT * FROM email_codes WHERE user_id = ?', [u.id]))[0];
+    assert.ok(!JSON.stringify(stored).includes(code), 'the code is not stored in plain text');
+
+    const done = await reset(u.email, code);
+    assert.equal(done.status, 200);
+    assert.equal((await api.call('GET', '/auth/me', { token: done.body.token })).status, 200);
+    assert.equal((await api.call('GET', '/auth/me', { token: u.token })).status, 401);
+    assert.equal((await login(u.email, api.password)).status, 401);
+    assert.equal((await login(u.email, NEW)).status, 200);
+    assert.equal((await reset(u.email, code, 'Another123')).status, 400); // used up
+  });
+
+  it('works with the phone number and lifts the sign-in block', async () => {
+    const u = await api.user('customer');
+    const { phone } = await api.one('SELECT phone FROM users WHERE id = ?', [u.id]);
+    for (let i = 0; i < 5; i++) await login(u.email, 'wrong');
+    assert.equal((await login(u.email, api.password)).status, 429);
+    await forgot(phone);
+    assert.equal((await reset(phone, await api.lastCode(u.email))).status, 200);
+    assert.equal((await login(u.email, NEW)).status, 200);
+  });
+
+  it('gives the same answer for unknown and deactivated accounts', async () => {
+    const [u, off] = [await api.user('customer'), await api.user('customer')];
+    await api.db.query('UPDATE users SET is_active = 0 WHERE id = ?', [off.id]);
+    const answers = [await forgot(u.email), await forgot(off.email), await forgot('nobody@example.test')];
+    for (const a of answers) {
+      assert.equal(a.status, 200);
+      assert.deepEqual(a.body, answers[0].body);
+    }
+    await api.lastCode(u.email);
+    assert.equal(await api.one('SELECT 1 FROM email_codes WHERE user_id = ?', [off.id]), undefined);
+    assert.deepEqual((await reset('nobody@example.test', '123456')).body, (await reset(off.email, '123456')).body);
+  });
+
+  it('refuses the right code after 5 wrong guesses, even sent at once', async () => {
+    const u = await api.user('customer');
+    await forgot(u.email);
+    const code = await api.lastCode(u.email);
+    const guesses = await Promise.all(Array.from({ length: 6 }, () => reset(u.email, wrong(code))));
+    assert.ok(guesses.every((g) => g.status === 400));
+    assert.equal((await reset(u.email, code)).status, 400);
+    assert.equal((await login(u.email, api.password)).status, 200); // unchanged
+  });
+
+  it('refuses expired and replaced codes, and weak passwords', async () => {
+    const u = await api.user('customer');
+    await forgot(u.email);
+    const first = await api.lastCode(u.email);
+    await forgot(u.email);
+    const second = await api.lastCode(u.email, { not: first });
+    assert.equal((await reset(u.email, first)).status, 400);
+    const weak = await reset(u.email, second, 'short');
+    assert.equal(weak.status, 400);
+    assert.ok(weak.body.errors.password);
+    await api.db.query('UPDATE email_codes SET expires_at = NOW() - INTERVAL 1 SECOND WHERE user_id = ?', [u.id]);
+    assert.equal((await reset(u.email, second)).status, 400);
+  });
+
+  it('sends at most 3 codes to an account in 15 minutes', async () => {
+    const u = await api.user('customer');
+    for (let i = 0; i < 3; i++) assert.equal((await forgot(u.email)).status, 200);
+    const blocked = await forgot(u.email);
+    assert.equal(blocked.status, 429);
+    assert.match(blocked.body.message, /Try again in 15 minutes/);
+  });
+});
+
+describe('email verification', () => {
+  const send = (u, body = {}) => api.call('POST', '/auth/verify-email/send', { token: u.token, body });
+  const verify = (u, code) => api.call('POST', '/auth/verify-email', { token: u.token, body: { code } });
+  const me = async (u) => (await api.call('GET', '/auth/me', { token: u.token })).body.user;
+
+  it('emails a code at sign-up, and the code verifies the account once', async () => {
+    const email = 'new.person@example.test';
+    const { status, body } = await api.call('POST', '/auth/register', {
+      body: { full_name: 'New Person', email, phone: '01811112222', password: 'Test1234', role: 'customer' },
+    });
+    assert.equal(status, 201);
+    assert.equal(body.user.email_verified, false);
+    const code = await api.lastCode(email);
+    assert.equal((await verify(body, 'abc')).status, 400);
+    assert.equal((await verify(body, String((Number(code) + 1) % 1000000).padStart(6, '0'))).status, 400);
+    assert.equal((await me(body)).email_verified, false);
+    const done = await verify(body, code);
+    assert.equal(done.status, 200);
+    assert.equal(done.body.user.email_verified, true);
+    assert.equal((await me(body)).email_verified, true);
+  });
+
+  it('must be done before ordering, booking, roadside help or opening a shop', async () => {
+    const [c, owner] = [await api.user('customer', { verified: false }), await api.user('garage_owner', { verified: false })];
+    const shop = await api.shop();
+    const car = await api.vehicle(c);
+    const garage = {
+      name: 'My shop', business_phone: '01712345678', address: 'Road 1, Mirpur', area: 'Mirpur', latitude: 23.8, longitude: 90.36,
+    };
+    const actions = () => Promise.all([
+      order(c, cart(shop)),
+      api.call('POST', '/bookings', {
+        token: c.token,
+        body: { garage_id: shop.id, service_id: shop.serviceId, vehicle_id: car, date: dayFromNow(1), time: '11:00' },
+      }),
+      api.call('POST', '/roadside', { token: c.token, body: { problem: 'battery', latitude: 0, longitude: 0 } }),
+      api.call('PUT', '/garages/mine', { token: owner.token, body: garage }),
+    ]);
+    for (const r of await actions()) {
+      assert.equal(r.status, 403);
+      assert.equal(r.body.code, 'email_not_verified');
+    }
+    assert.equal((await api.call('POST', '/garages/mine/branches', { token: owner.token, body: garage })).status, 403);
+    // Looking around still works.
+    assert.equal((await api.call('GET', '/products', { token: c.token })).status, 200);
+
+    for (const u of [c, owner]) {
+      await send(u);
+      assert.equal((await verify(u, await api.lastCode(u.email))).status, 200);
+    }
+    // 409: no shop does roadside help at that spot, so it got past the check.
+    assert.deepEqual((await actions()).map((r) => r.status), [201, 201, 409, 201]);
+  });
+
+  it('lets a mistyped address be corrected, and the old code stops working', async () => {
+    const [u, other] = [await api.user('customer', { verified: false }), await api.user('customer')];
+    await send(u);
+    const old = await api.lastCode(u.email);
+    assert.equal((await send(u, { email: 'not-an-email' })).status, 400);
+    assert.equal((await send(u, { email: other.email })).status, 409);
+    const changed = await send(u, { email: ' Right.One@example.test ' });
+    assert.equal(changed.body.user.email, 'right.one@example.test');
+    const code = await api.lastCode('right.one@example.test');
+    if (old !== code) assert.equal((await verify(u, old)).status, 400);
+    assert.equal((await verify(u, code)).status, 200);
+    // Once verified, the address can't be changed this way.
+    await send(u, { email: 'another@example.test' });
+    assert.equal((await me(u)).email, 'right.one@example.test');
+  });
+
+  it('is also done by a password reset, and its codes are not interchangeable', async () => {
+    const u = await api.user('customer', { verified: false });
+    await send(u);
+    const code = await api.lastCode(u.email);
+    const reset = (c) => api.call('POST', '/auth/reset-password', { body: { identifier: u.email, code: c, password: 'Brandnew99' } });
+    assert.equal((await reset(code)).status, 400);
+    await api.call('POST', '/auth/forgot-password', { body: { identifier: u.email } });
+    const done = await reset(await api.lastCode(u.email, { not: code }));
+    assert.equal(done.status, 200);
+    assert.equal(done.body.user.email_verified, true);
+  });
+});
+
 describe('orders', () => {
   it('places a repeated checkout only once, one after another or together', async () => {
     const [c, shop] = [await api.user('customer'), await api.shop()];

@@ -43,6 +43,8 @@ async function startApi() {
       LOGIN_MAX_FAILURES: '5',
       LOGIN_BLOCK_MINUTES: '15',
       ORDER_PAY_MINUTES: '30',
+      SMTP_HOST: '', // emails are printed, see lastCode()
+      NODE_ENV: 'test',
     },
   });
   let log = '';
@@ -94,11 +96,11 @@ async function startApi() {
   let n = 0;
 
   /** A signed-in user: { id, email, token }. */
-  async function user(role) {
+  async function user(role, { verified = true } = {}) {
     n += 1;
     const email = `${role}${n}@example.test`;
     const id = await insert('users', {
-      full_name: `Test ${role} ${n}`, email, phone: `017${String(n).padStart(8, '0')}`, password_hash: hash, role,
+      full_name: `Test ${role} ${n}`, email, phone: `017${String(n).padStart(8, '0')}`, password_hash: hash, role, email_verified_at: verified ? new Date() : null,
     });
     const { body } = await call('POST', '/auth/login', { body: { identifier: email, password: PASSWORD } });
     return { id, email, token: body.token };
@@ -127,7 +129,17 @@ async function startApi() {
   };
   const stock = async (partId) => Number((await one('SELECT quantity_on_hand AS q FROM inventory_parts WHERE id = ?', [partId])).q);
 
-  return { call, db, one, stop, user, shop, vehicle, stock, password: PASSWORD };
+  /** The newest code "emailed" to this address, waiting for the email if needed. */
+  async function lastCode(email, { not } = {}) {
+    for (let i = 0; i < 50; i++) {
+      const codes = [...log.matchAll(/To: (\S+)\n[^]*?\n[^\n]* is (\d{6})\n/g)].filter((m) => m[1] === email);
+      if (codes.length && codes.at(-1)[2] !== not) return codes.at(-1)[2];
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    }
+    return null;
+  }
+
+  return { lastCode, call, db, one, stop, user, shop, vehicle, stock, password: PASSWORD };
 }
 
 /** "YYYY-MM-DD", some days from today. */

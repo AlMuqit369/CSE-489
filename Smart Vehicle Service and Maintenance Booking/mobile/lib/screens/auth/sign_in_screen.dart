@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
 import '../../widgets/auth_shell.dart';
 import 'create_account_screen.dart';
+import 'forgot_password_screen.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -130,7 +131,19 @@ class _SignInScreenState extends State<SignInScreen> {
                 onFieldSubmitted: (_) => _submitting ? null : _submit(),
                 validator: (v) => Validators.loginPassword(v) ?? _serverErrors['password'],
               ),
-              const SizedBox(height: 24),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  key: const Key('signin-forgot'),
+                  onPressed: _submitting
+                      ? null
+                      : () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => ForgotPasswordScreen(identifier: _identifier.text)),
+                          ),
+                  child: const Text('Forgot password?'),
+                ),
+              ),
+              const SizedBox(height: 8),
               FilledButton(
                 key: const Key('signin-submit'),
                 onPressed: _submitting ? null : _submit,

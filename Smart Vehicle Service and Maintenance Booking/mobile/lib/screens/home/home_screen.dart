@@ -6,6 +6,7 @@ import '../../models/inventory.dart';
 import '../../models/maintenance.dart';
 import '../../models/vehicle.dart';
 import '../admin/admin_overview_section.dart';
+import '../auth/verify_email_screen.dart';
 import '../../state/auth_controller.dart';
 import '../../state/bookings_controller.dart';
 import '../../state/chat_controller.dart';
@@ -126,6 +127,34 @@ class HomeScreen extends StatelessWidget {
             style: const TextStyle(color: AppColors.muted),
           ),
           const SizedBox(height: 20),
+          if (!user.emailVerified) ...[
+            AppCard(
+              key: const Key('home-verify-email'),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VerifyEmailScreen())),
+              child: Row(
+                children: [
+                  const Icon(Icons.mark_email_unread_outlined, color: AppColors.pending),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Verify your email', style: TextStyle(fontWeight: FontWeight.w600)),
+                        Text(
+                          user.role == UserRole.garageOwner
+                              ? 'Needed before you can open your shop.'
+                              : 'Needed before you can order, book or ask for roadside help.',
+                          style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, color: AppColors.muted),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
           if (user.role == UserRole.customer) ...[
             _VehicleSnapshot(onOpenVehicles: () => onShortcut?.call(HomeShortcut.vehicles)),
             const SizedBox(height: 20),

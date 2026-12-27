@@ -24,6 +24,7 @@ class AppUser {
     required this.role,
     this.phone,
     this.createdAt,
+    this.emailVerified = true,
   });
 
   final int id;
@@ -32,6 +33,9 @@ class AppUser {
   final String? phone;
   final UserRole role;
   final DateTime? createdAt;
+
+  /// False until the code emailed at sign-up is entered.
+  final bool emailVerified;
 
   String get firstName => fullName.trim().split(RegExp(r'\s+')).first;
 
@@ -43,6 +47,7 @@ class AppUser {
       phone: json['phone'] as String?,
       role: UserRole.fromApi(json['role'] as String?),
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? ''),
+      emailVerified: json['email_verified'] as bool? ?? true,
     );
   }
 }

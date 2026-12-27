@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { getPool } = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireVerifiedEmail } = require('../middleware/auth');
 const {
   validateInspection,
   validateInvoice,
@@ -413,7 +413,7 @@ router.get('/availability', async (req, res) => {
 
 // POST /api/bookings   (customer)
 // body: { garage_id, service_id, vehicle_id, date: "YYYY-MM-DD", time: "HH:MM", issue_description }
-router.post('/', requireRole('customer'), async (req, res) => {
+router.post('/', requireRole('customer'), requireVerifiedEmail, async (req, res) => {
   const body = req.body || {};
   const errors = {};
   const day = parseDate(String(body.date || ''));

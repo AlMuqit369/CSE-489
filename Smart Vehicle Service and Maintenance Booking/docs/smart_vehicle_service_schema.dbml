@@ -139,9 +139,25 @@ Table users {
   phone varchar(30) [unique, note: 'Bangladeshi mobile, stored as 01XXXXXXXXX']
   password_hash varchar(255) [not null, note: 'bcrypt hash']
   role user_role [not null, default: 'customer', note: 'Sign-up allows customer or garage_owner only']
+  email_verified_at datetime [null, note: 'null until the emailed code is entered']
   is_active boolean [not null, default: true]
+  token_version int [not null, default: 0, note: 'raised by a password reset, which signs out every device']
   created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
   updated_at datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'ON UPDATE CURRENT_TIMESTAMP']
+}
+
+Enum email_code_purpose {
+  password_reset
+  verify_email
+}
+
+Table email_codes {
+  user_id int [pk]
+  purpose email_code_purpose [pk, note: 'one code per account and purpose; a new one replaces it']
+  code_hash char(64) [not null, note: 'keyed hash; the 6-digit code itself is only in the email']
+  tries tinyint [not null, default: 0, note: 'wrong guesses, at most 5']
+  expires_at datetime [not null, note: '15 minutes after it was sent']
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
 }
 
 // ---------------------------------------------------------------------------
@@ -504,6 +520,7 @@ Table payments {
 }
 
 // Relationships of the implemented tables (with the ON DELETE rules used in MySQL)
+Ref fk_email_codes_user: email_codes.user_id > users.id [delete: cascade]
 Ref fk_vehicles_owner: vehicles.owner_user_id > users.id [delete: cascade]
 Ref fk_garages_owner: garages.owner_user_id > users.id [delete: cascade] // one owner, many branches
 Ref fk_garages_verified_by: garages.verified_by > users.id [delete: set null]

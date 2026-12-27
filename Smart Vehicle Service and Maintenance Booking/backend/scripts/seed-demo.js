@@ -80,10 +80,11 @@ async function main() {
 
   for (const u of USERS) {
     await db.query(
-      `INSERT INTO users (full_name, email, phone, password_hash, role, is_active)
-       VALUES (?, ?, ?, ?, ?, TRUE)
+      `INSERT INTO users (full_name, email, phone, password_hash, role, is_active, email_verified_at)
+       VALUES (?, ?, ?, ?, ?, TRUE, NOW())
        ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), phone = VALUES(phone),
-         password_hash = VALUES(password_hash), role = VALUES(role), is_active = TRUE`,
+         password_hash = VALUES(password_hash), role = VALUES(role), is_active = TRUE,
+         email_verified_at = COALESCE(email_verified_at, NOW())`,
       [u.full_name, u.email, u.phone, hash, u.role],
     );
     const [[row]] = await db.query('SELECT id FROM users WHERE email = ?', [u.email]);

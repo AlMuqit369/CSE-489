@@ -20,8 +20,10 @@ in the repository. They are recreated by `flutter run` and `npm install`.
 
 **Registration & Login**
 - Create account as **Vehicle owner** or **Garage owner** (full name, email, BD phone, password, confirm, terms).
+- **Email verification**: signing up emails a 6-digit code. It can be entered later from the card on Home, sent again, or sent to a corrected address if the first was mistyped. Until then people can look around, but not order, book, ask for roadside help or open a shop. Accounts made before this feature, demo accounts, and mechanics added by their garage count as verified.
 - Sign in with **email or phone** + password.
 - Passwords hashed with **bcrypt**; sessions use a **JWT** stored in the Android Keystore / iOS Keychain (`flutter_secure_storage`).
+- **Forgot password?** on the sign-in page emails a 6-digit code to the account's address. The code sets a new password, signs in, and signs out every other device.
 - Stays signed in after restarting the app (`GET /api/auth/me`); sign out with confirmation.
 - Same validation rules in the app and the API; server errors (e.g. "email already exists") appear under the right field.
 
@@ -300,7 +302,7 @@ http://localhost/phpmyadmin.)
 ```powershell
 cd backend
 copy .env.example .env      # first time only; edit JWT_SECRET
-npm install                 # first time only
+npm install                 # first time, and after an update
 npm start
 ```
 
@@ -311,6 +313,10 @@ Check it in a browser: http://localhost:3000/api/health → `{"status":"ok"}`.
 |--------|----------------------|--------------------------------------------------------|
 | POST   | `/api/auth/register` | `full_name, email, phone, password, role`              |
 | POST   | `/api/auth/login`    | `identifier` (email or phone), `password`              |
+| POST   | `/api/auth/forgot-password` | `identifier` (email or phone) → emails a code; same answer if there is no such account |
+| POST   | `/api/auth/reset-password` | `identifier`, `code`, `password` → new password, signed in |
+| POST   | `/api/auth/verify-email` | `code` → the address is verified (signed in) |
+| POST   | `/api/auth/verify-email/send` | `email` (optional: corrects the address) → emails a new code (signed in) |
 | GET    | `/api/auth/me`       | header `Authorization: Bearer <token>`                 |
 
 `role` is `customer` or `garage_owner`. Mechanic and admin accounts are not
@@ -388,6 +394,12 @@ The shops' cost prices (what they pay) are also estimates.
 - **Parts of a cancelled job** go back in stock by themselves if the repair had not started. If it had, some may be fitted to the car, so the garage returns the rest from the booking page.
 - **Deactivating a garage owner** takes their shops offline: customers can't find them, order, book, message or send them roadside requests until the account is active again.
 - **Sign-in** is blocked for 15 minutes after 5 wrong passwords for an account from the same address (`LOGIN_MAX_FAILURES`, `LOGIN_BLOCK_MINUTES`).
+- **Emailed codes** (password reset and email verification) work once, for 15 minutes and 5 wrong guesses. Only a keyed hash is stored, and at most 3 are sent per account in 15 minutes (10 a day).
+
+**Sending the emails**: set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in
+`backend/.env` (for Gmail: `smtp.gmail.com`, `587`, your address and an *app password*), then restart the API.
+While `SMTP_HOST` is empty, the code is printed in the terminal running the API, which is enough for a demo
+with the `@demo.test` accounts, as those have no real inbox.
 
 ## 3. Run the app (Android Studio)
 

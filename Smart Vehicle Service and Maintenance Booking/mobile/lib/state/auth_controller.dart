@@ -74,6 +74,36 @@ class AuthController extends ChangeNotifier {
     _setSignedIn(session.token, session.user);
   }
 
+  /// Emails a new verification code, first correcting the address to [email] if given.
+  /// Throws [ApiException] with a user-facing message on failure.
+  Future<void> sendVerificationCode({String? email}) => _updateUser((token) => _api.sendVerificationCode(token, email: email));
+
+  /// Throws [ApiException] with a user-facing message on failure.
+  Future<void> verifyEmail(String code) => _updateUser((token) => _api.verifyEmail(token, code));
+
+  Future<void> _updateUser(Future<AppUser> Function(String token) request) async {
+    final token = _token;
+    if (token == null) return;
+    try {
+      final user = await request(token);
+      if (_token == token) _setSignedIn(token, user);
+    } on ApiException catch (e) {
+      if (e.isUnauthorized && _token == token) await logout();
+      rethrow;
+    }
+  }
+
+  /// Throws [ApiException] with a user-facing message on failure.
+  Future<void> requestPasswordReset(String identifier) => _api.requestPasswordReset(identifier);
+
+  /// Sets a new password with the emailed code, then signs in with it.
+  /// Throws [ApiException] with a user-facing message on failure.
+  Future<void> resetPassword({required String identifier, required String code, required String password}) async {
+    final session = await _api.resetPassword(identifier: identifier, code: code, password: password);
+    await _storage.write(session.token);
+    _setSignedIn(session.token, session.user);
+  }
+
   Future<void> logout() async {
     await _storage.clear();
     _setSignedOut();

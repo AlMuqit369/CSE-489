@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { getPool } = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireVerifiedEmail } = require('../middleware/auth');
 const { normalisePhone } = require('../validation');
 const { moveStock } = require('../inventoryData');
 const { GARAGE_OPEN } = require('../garageData');
@@ -318,7 +318,7 @@ router.get('/:id', async (req, res) => {
 //         payment_method: cash|online, note, client_request_id }
 // client_request_id (optional) is made by the app for each checkout. Sending the
 // same one again (after a timeout, or a double tap) returns the first order.
-router.post('/', async (req, res) => {
+router.post('/', requireVerifiedEmail, async (req, res) => {
   if (!isCustomer(req.auth)) return res.status(403).json({ message: 'Only customers can place orders.' });
   const db = getPool();
   const [[user]] = await db.query('SELECT phone FROM users WHERE id = ?', [req.auth.userId]);

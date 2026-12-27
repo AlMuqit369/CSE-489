@@ -18,12 +18,28 @@ CREATE TABLE IF NOT EXISTS users (
   phone         VARCHAR(30)  NULL,
   password_hash VARCHAR(255) NOT NULL,
   role          ENUM('customer', 'garage_owner', 'mechanic', 'admin') NOT NULL DEFAULT 'customer',
+  email_verified_at DATETIME NULL, -- NULL until the emailed code is entered
   is_active     BOOLEAN      NOT NULL DEFAULT TRUE,
+  token_version INT          NOT NULL DEFAULT 0, -- raised to sign out every device
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_email (email),
   UNIQUE KEY uq_users_phone (phone)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Feature: Emailed codes: forgot password and email verification -------------
+-- One code per account and purpose; a new one replaces it.
+
+CREATE TABLE IF NOT EXISTS email_codes (
+  user_id    INT         NOT NULL,
+  purpose    ENUM('password_reset', 'verify_email') NOT NULL,
+  code_hash  CHAR(64)    NOT NULL, -- keyed hash; the code itself is only in the email
+  tries      TINYINT     NOT NULL DEFAULT 0, -- wrong guesses
+  expires_at DATETIME    NOT NULL,
+  created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, purpose),
+  CONSTRAINT fk_email_codes_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Feature: My Vehicles -------------------------------------------------------

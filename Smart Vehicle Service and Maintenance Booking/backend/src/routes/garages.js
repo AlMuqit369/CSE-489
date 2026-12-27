@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const express = require('express');
 const { getPool } = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireVerifiedEmail } = require('../middleware/auth');
 const { validateGarage, validateGarageServices, validateMechanic } = require('../validation');
 const {
   toGarage, servicesFor, ownerGarage, point, DISTANCE_SQL, GARAGE_OPEN,
@@ -72,6 +72,7 @@ router.put('/mine', requireRole('garage_owner'), async (req, res) => {
   const existing = await findGarageByOwner(req.auth);
 
   if (!existing) {
+    if (!req.auth.emailVerified) return requireVerifiedEmail(req, res);
     const id = await insertGarage(db, req.auth.userId, value);
     const [rows] = await db.query('SELECT * FROM garages WHERE id = ?', [id]);
     return res.status(201).json({ garage: await garageResponse(rows[0]) });
@@ -104,7 +105,7 @@ router.put('/mine', requireRole('garage_owner'), async (req, res) => {
 
 // POST /api/garages/mine/branches  -> a new branch at another location.
 // Every new branch waits for an admin to verify it, like the first garage.
-router.post('/mine/branches', requireRole('garage_owner'), async (req, res) => {
+router.post('/mine/branches', requireRole('garage_owner'), requireVerifiedEmail, async (req, res) => {
   const { errors, value } = validateGarage(req.body || {});
   if (value.latitude == null && !errors.location) errors.location = 'Set the branch location on the map.';
   if (Object.keys(errors).length) {
@@ -351,7 +352,7 @@ router.post('/mine/mechanics', requireRole('garage_owner'), async (req, res) => 
   try {
     await conn.beginTransaction();
     const [user] = await conn.query(
-      "INSERT INTO users (full_name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, 'mechanic')",
+      "INSERT INTO users (full_name, email, phone, password_hash, role, email_verified_at) VALUES (?, ?, ?, ?, 'mechanic', NOW())",
       [value.fullName, value.email, value.phone, hash],
     );
     await conn.query(

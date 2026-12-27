@@ -24,11 +24,12 @@ async function requireAuth(req, res, next) {
     return res.status(401).json({ message: 'Your session has expired. Please sign in again.' });
   }
 
-  const [rows] = await getPool().query('SELECT id, role, is_active FROM users WHERE id = ? LIMIT 1', [
+  const [rows] = await getPool().query('SELECT id, role, is_active, token_version, email_verified_at FROM users WHERE id = ? LIMIT 1', [
     Number(payload.sub),
   ]);
   const user = rows[0];
-  if (!user) {
+  // Resetting the password raises token_version, which signs out every device.
+  if (!user || (payload.v || 0) !== user.token_version) {
     return res.status(401).json({ message: 'Your session has expired. Please sign in again.' });
   }
   if (!user.is_active) {
@@ -37,7 +38,12 @@ async function requireAuth(req, res, next) {
 
   // Garage owners with several branches say which one they are working on.
   const garageId = Number.parseInt(req.get('x-garage-id'), 10);
-  req.auth = { userId: user.id, role: user.role, garageId: garageId > 0 ? garageId : null };
+  req.auth = {
+    userId: user.id,
+    role: user.role,
+    garageId: garageId > 0 ? garageId : null,
+    emailVerified: user.email_verified_at !== null,
+  };
   return next();
 }
 
@@ -51,4 +57,12 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { requireAuth, requireRole };
+/** For what reaches other people: ordering, booking, roadside help, opening a shop. */
+function requireVerifiedEmail(req, res, next) {
+  if (!req.auth.emailVerified) {
+    return res.status(403).json({ message: 'Verify your email address first: tap "Verify your email" on Home.', code: 'email_not_verified' });
+  }
+  return next();
+}
+
+module.exports = { requireAuth, requireRole, requireVerifiedEmail };

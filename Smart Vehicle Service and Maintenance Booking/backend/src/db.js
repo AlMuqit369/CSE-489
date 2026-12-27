@@ -38,6 +38,9 @@ async function initDatabase() {
 // Columns added after the first release. CREATE TABLE IF NOT EXISTS does not
 // change a table that already exists, so older databases get them here.
 const ADDED_COLUMNS = [
+  ['users', 'token_version', 'INT NOT NULL DEFAULT 0 AFTER is_active'],
+  // Accounts from before email verification count as verified.
+  ['users', 'email_verified_at', 'DATETIME NULL AFTER role', 'UPDATE users SET email_verified_at = created_at, updated_at = updated_at'],
   ['garages', 'status_note', 'VARCHAR(500) NULL AFTER status'],
   ['garages', 'review_count', 'INT NOT NULL DEFAULT 0 AFTER average_rating'],
   ['invoices', 'warranty_months', 'TINYINT NULL AFTER notes'],
@@ -56,13 +59,14 @@ const ADDED_COLUMNS = [
 ];
 
 async function addMissingColumns(conn, database) {
-  for (const [table, column, definition] of ADDED_COLUMNS) {
+  for (const [table, column, definition, fillIn] of ADDED_COLUMNS) {
     const [rows] = await conn.query(
       'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?',
       [database, table, column],
     );
     if (!rows.length) {
       await conn.query(`ALTER TABLE \`${database}\`.\`${table}\` ADD COLUMN \`${column}\` ${definition}`);
+      if (fillIn) await conn.query(fillIn.replace('UPDATE users', `UPDATE \`${database}\`.users`));
     }
   }
 }

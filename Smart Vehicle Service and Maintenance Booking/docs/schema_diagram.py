@@ -59,7 +59,7 @@ fk_cols = {(r['from'], r['fcol']): r['to'] for r in refs}
 # ---------------------------------------------------------------- layout
 # Columns of the page; each holds groups (title, colour, tables) stacked top to bottom.
 LAYOUT = [
-    [('Accounts & vehicles', '#2563eb', ['users', 'vehicles', 'audit_logs']),
+    [('Accounts & vehicles', '#2563eb', ['users', 'email_codes', 'vehicles', 'audit_logs']),
      ('Vehicle care', '#0891b2', ['service_history', 'maintenance_reminders'])],
     [('Garages, branches & services', '#059669', ['garages', 'garage_services', 'services', 'service_requests',
                                                    'garage_mechanics'])],

@@ -44,6 +44,9 @@ class Validators {
     return null;
   }
 
+  static String? resetCode(String? value) =>
+      RegExp(r'^\d{6}$').hasMatch(value ?? '') ? null : 'Enter the 6-digit code from the email.';
+
   static String? loginPassword(String? value) {
     if ((value ?? '').isEmpty) return 'Enter your password.';
     return null;

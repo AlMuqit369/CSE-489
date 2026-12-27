@@ -33,7 +33,7 @@ async function main() {
     }
     const hash = await bcrypt.hash(value.password, 10);
     await db.query(
-      "INSERT INTO users (full_name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, 'admin')",
+      "INSERT INTO users (full_name, email, phone, password_hash, role, email_verified_at) VALUES (?, ?, ?, ?, 'admin', NOW())",
       [value.fullName, value.email, value.phone, hash],
     );
     console.log(`Admin account created for ${value.email}. Sign in to the app with it.`);

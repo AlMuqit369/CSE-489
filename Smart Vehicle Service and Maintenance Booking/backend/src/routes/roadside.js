@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { getPool } = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireVerifiedEmail } = require('../middleware/auth');
 const { normalisePhone } = require('../validation');
 const { point, DISTANCE_SQL, GARAGE_OPEN } = require('../garageData');
 
@@ -331,7 +331,7 @@ router.get('/:id', async (req, res) => {
 
 // POST /api/roadside   (customer)
 // body: { problem, description, latitude, longitude, location_note, contact_phone, vehicle_id }
-router.post('/', async (req, res) => {
+router.post('/', requireVerifiedEmail, async (req, res) => {
   if (!isCustomer(req.auth)) return res.status(403).json({ message: 'Only customers can ask for roadside help.' });
   const body = req.body || {};
   const errors = {};

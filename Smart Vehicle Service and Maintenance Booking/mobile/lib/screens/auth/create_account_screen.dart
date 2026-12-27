@@ -7,6 +7,7 @@ import '../../state/auth_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
 import '../../widgets/auth_shell.dart';
+import 'verify_email_screen.dart';
 
 class CreateAccountScreen extends StatefulWidget {
   const CreateAccountScreen({super.key});
@@ -69,8 +70,11 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             role: _role,
           );
       if (!mounted) return;
-      // Signed in: close this screen so AuthGate shows the home screen.
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      // Signed in: close this screen so AuthGate shows the home screen, and ask
+      // for the code that was just emailed.
+      final verified = context.read<AuthController>().user?.emailVerified ?? true;
+      final navigator = Navigator.of(context)..popUntil((route) => route.isFirst);
+      if (!verified) navigator.push(MaterialPageRoute(builder: (_) => const VerifyEmailScreen()));
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
