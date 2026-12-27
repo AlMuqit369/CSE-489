@@ -4,7 +4,7 @@ const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { validateGarage, validateGarageServices, validateMechanic } = require('../validation');
 const {
-  toGarage, servicesFor, ownerGarage, point, DISTANCE_SQL,
+  toGarage, servicesFor, ownerGarage, point, DISTANCE_SQL, GARAGE_OPEN,
 } = require('../garageData');
 const { logAction } = require('../audit');
 const { validateServiceRequest, loadServiceRequests } = require('../serviceRequests');
@@ -13,9 +13,8 @@ const { listReviews, reviewSummary } = require('../reviewData');
 const router = express.Router();
 router.use(requireAuth);
 
-// Only verified garages are shown to customers and can take bookings. New
+// Only verified garages (with an active owner) are shown to customers and can take bookings. New
 // garages start as "pending" until an admin verifies them (routes/admin.js).
-const VISIBLE_STATUSES = ['verified'];
 
 const findGarageByOwner = (auth) => ownerGarage(getPool(), auth);
 
@@ -419,8 +418,8 @@ router.get('/', async (req, res) => {
   const maxKm = Number(req.query.max_km) > 0 ? Number(req.query.max_km) : null;
   const sort = req.query.sort === 'rating' || !here ? 'rating' : 'distance';
 
-  const where = ['g.status IN (?)'];
-  const params = [VISIBLE_STATUSES];
+  const where = [GARAGE_OPEN];
+  const params = [];
   if (search) {
     where.push('(g.name LIKE ? OR g.area LIKE ? OR g.address LIKE ?)');
     const like = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -455,10 +454,10 @@ router.get('/', async (req, res) => {
 // garage's owner also gets each review's booking id, to reply from it.
 router.get('/:id/reviews', async (req, res) => {
   const db = getPool();
-  const [rows] = await db.query('SELECT id, owner_user_id, status FROM garages WHERE id = ? LIMIT 1', [req.params.id]);
+  const [rows] = await db.query(`SELECT g.id, g.owner_user_id, ${GARAGE_OPEN} AS is_open FROM garages g WHERE g.id = ? LIMIT 1`, [req.params.id]);
   const row = rows[0];
   const isOwner = row && row.owner_user_id === req.auth.userId;
-  if (!row || (!isOwner && !VISIBLE_STATUSES.includes(row.status))) {
+  if (!row || (!isOwner && !row.is_open)) {
     return res.status(404).json({ message: 'Garage not found.' });
   }
   const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
@@ -475,13 +474,13 @@ router.get('/:id/reviews', async (req, res) => {
 router.get('/:id', async (req, res) => {
   const here = point(req.query);
   const [rows] = await getPool().query(
-    `SELECT g.* ${here ? `, IF(g.latitude IS NULL, NULL, ${DISTANCE_SQL}) AS distance_km` : ''}
+    `SELECT g.*, ${GARAGE_OPEN} AS is_open ${here ? `, IF(g.latitude IS NULL, NULL, ${DISTANCE_SQL}) AS distance_km` : ''}
        FROM garages g WHERE g.id = ? LIMIT 1`,
     [...(here ? [here.lat, here.lat, here.lng] : []), req.params.id],
   );
   const row = rows[0];
   const isOwner = row && row.owner_user_id === req.auth.userId;
-  if (!row || (!isOwner && !VISIBLE_STATUSES.includes(row.status))) {
+  if (!row || (!isOwner && !row.is_open)) {
     return res.status(404).json({ message: 'Garage not found.' });
   }
   return res.json({ garage: await garageResponse(row, { onlyAvailable: !isOwner }) });

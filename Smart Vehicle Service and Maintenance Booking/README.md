@@ -244,7 +244,7 @@ Owner endpoints (`/garages/mine/*`, `/bookings`, `/inventory`) work on the branc
 
 | Method | Endpoint | Who |
 |--------|----------|-----|
-| POST | `/api/orders` `{garage_id, items: [{product_id, quantity}], fulfilment: pickup\|delivery, delivery_address, delivery_latitude, delivery_longitude, contact_phone, payment_method: cash\|online, note}` | customer |
+| POST | `/api/orders` `{garage_id, items: [{product_id, quantity}], fulfilment: pickup\|delivery, delivery_address, delivery_latitude, delivery_longitude, contact_phone, payment_method: cash\|online, note, client_request_id}` (`client_request_id` is optional: sending the same one again returns the first order) | customer |
 | GET | `/api/orders?status=active\|completed\|cancelled` → orders and counts (`new`, `active`) | customer, garage owner |
 | GET | `/api/orders/:id` → items, history and what you can do next | customer, garage owner |
 | POST | `/api/orders/:id/status` `{status: confirmed\|ready\|out_for_delivery\|completed\|cancelled, reason}` | garage owner (customer: cancel while placed) |
@@ -381,6 +381,14 @@ The car wash prices (express ৳600, premium ৳1,400) follow a Dhaka car-care s
 Other service prices are typical estimates, because Dhaka garages rarely publish their rates.
 The shops' cost prices (what they pay) are also estimates.
 
+**Reliability and security rules**
+- **Orders are never placed twice**: the app sends a request id with each checkout. If the answer is lost and the customer tries again, the API returns the order it already placed.
+- **Unpaid online orders** close after **30 minutes** (`ORDER_PAY_MINUTES`) and their stock goes back on sale. Once the shop confirms an order it stays open, and the shop can cancel it.
+- **One car, one place**: a vehicle cannot be booked at two garages for the same time, even if both requests arrive at the same moment.
+- **Parts of a cancelled job** go back in stock by themselves if the repair had not started. If it had, some may be fitted to the car, so the garage returns the rest from the booking page.
+- **Deactivating a garage owner** takes their shops offline: customers can't find them, order, book, message or send them roadside requests until the account is active again.
+- **Sign-in** is blocked for 15 minutes after 5 wrong passwords for an account from the same address (`LOGIN_MAX_FAILURES`, `LOGIN_BLOCK_MINUTES`).
+
 ## 3. Run the app (Android Studio)
 
 1. Open the `mobile` folder in Android Studio (Flutter plugin installed).
@@ -402,4 +410,12 @@ flutter run --dart-define=API_BASE_URL=http://192.168.0.105:3000/api
 cd mobile
 flutter analyze
 flutter test
+```
+
+The API tests need MySQL running. They start the API on a free port with their own
+temporary database (`svs_test_...`) and drop it afterwards, so your data is not touched.
+
+```powershell
+cd backend
+npm test
 ```

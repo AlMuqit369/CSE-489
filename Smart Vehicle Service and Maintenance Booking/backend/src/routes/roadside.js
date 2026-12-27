@@ -3,7 +3,7 @@ const express = require('express');
 const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { normalisePhone } = require('../validation');
-const { point, DISTANCE_SQL } = require('../garageData');
+const { point, DISTANCE_SQL, GARAGE_OPEN } = require('../garageData');
 
 // Roadside help. A customer whose car cannot reach a shop shares their
 // location and the problem; every verified shop that offers roadside help
@@ -246,7 +246,7 @@ async function shopsNear(db, at) {
     `SELECT g.id, g.name, g.area, g.business_phone, g.roadside_fee, g.roadside_radius_km,
             ${DISTANCE_SQL} AS distance_km
        FROM garages g
-      WHERE g.status = 'verified' AND g.offers_roadside = 1 AND g.latitude IS NOT NULL
+      WHERE ${GARAGE_OPEN} AND g.offers_roadside = 1 AND g.latitude IS NOT NULL
      HAVING distance_km <= roadside_radius_km
       ORDER BY distance_km
       LIMIT 20`,

@@ -2,6 +2,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const crypto = require('crypto');
 const config = require('./config');
+const { GARAGE_OPEN } = require('./garageData');
 
 // Shop listings are inventory parts with is_listed set. This file has what the
 // inventory (owner) side and the public catalogue (customers) share: photos,
@@ -107,8 +108,8 @@ const PRODUCT_SELECT = `
   g.average_rating AS g_average_rating, g.review_count AS g_review_count,
   g.offers_delivery AS g_offers_delivery, g.delivery_fee AS g_delivery_fee, g.delivery_radius_km AS g_delivery_radius_km`;
 
-// What customers can see: listed, not archived, priced, at a verified garage.
-const PRODUCT_VISIBLE = `p.is_listed = 1 AND p.is_active = 1 AND p.selling_price > 0 AND g.status = 'verified'`;
+// What customers can see: listed, not archived, priced, at an open garage.
+const PRODUCT_VISIBLE = `p.is_listed = 1 AND p.is_active = 1 AND p.selling_price > 0 AND ${GARAGE_OPEN}`;
 
 module.exports = {
   MAX_PHOTOS,

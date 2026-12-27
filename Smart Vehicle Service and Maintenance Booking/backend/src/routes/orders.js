@@ -4,6 +4,7 @@ const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { normalisePhone } = require('../validation');
 const { moveStock } = require('../inventoryData');
+const { GARAGE_OPEN } = require('../garageData');
 const { PRODUCT_VISIBLE, discountPercent } = require('../productData');
 
 // Shop orders. A customer orders listed products from one shop (a cart with
@@ -17,8 +18,18 @@ const { PRODUCT_VISIBLE, discountPercent } = require('../productData');
 // Stock is taken from the shop's inventory when the order is placed (so two
 // customers cannot buy the last item) and put back if it is cancelled. An
 // order can only be completed once it is paid.
+//
+// An online order that is not paid within PAY_MINUTES is cancelled, so it does
+// not hold the shop's stock. Once the shop has confirmed it, the shop decides.
 const router = express.Router();
 router.use(requireAuth, requireRole('customer', 'garage_owner'));
+router.use(async (req, res, next) => {
+  await expireUnpaid();
+  next();
+});
+
+const PAY_MINUTES = Number(process.env.ORDER_PAY_MINUTES) || 30;
+const REQUEST_ID_RE = /^[\w-]{8,64}$/;
 
 const MAX_ITEMS = 20;
 const MAX_QUANTITY = 99;
@@ -86,6 +97,9 @@ function actionsFor(row, auth) {
   };
 }
 
+const isAwaitingPayment = (row) => row.status === 'placed'
+  && row.payment_method === 'online_sandbox' && row.payment_status === 'unpaid';
+
 function toOrder(row, auth, items = null, history = null) {
   const order = {
     id: row.id,
@@ -106,6 +120,8 @@ function toOrder(row, auth, items = null, history = null) {
       paid_via: row.paid_via,
       reference: row.payment_reference,
       paid_at: row.paid_at,
+      // When an unpaid online order closes by itself.
+      pay_by: isAwaitingPayment(row) ? new Date(new Date(row.created_at).getTime() + PAY_MINUTES * 60000) : null,
     },
     cancel_reason: row.cancel_reason,
     cancelled_by: row.cancelled_by,
@@ -245,6 +261,9 @@ function validateCheckout(body, user) {
   const note = String(body.note || '').trim();
   if (note.length > 500) errors.note = 'Keep the note under 500 characters.';
 
+  const requestId = body.client_request_id == null ? null : String(body.client_request_id);
+  if (requestId !== null && !REQUEST_ID_RE.test(requestId)) errors.client_request_id = 'Not a valid request id.';
+
   return {
     errors,
     value: {
@@ -256,6 +275,7 @@ function validateCheckout(body, user) {
       phone,
       payment: payment === 'online' ? 'online_sandbox' : 'cash',
       note: note || null,
+      requestId,
     },
   };
 }
@@ -295,7 +315,9 @@ router.get('/:id', async (req, res) => {
 // POST /api/orders   (customer)
 // body: { garage_id, items: [{ product_id, quantity }], fulfilment: pickup|delivery,
 //         delivery_address, delivery_latitude, delivery_longitude, contact_phone,
-//         payment_method: cash|online, note }
+//         payment_method: cash|online, note, client_request_id }
+// client_request_id (optional) is made by the app for each checkout. Sending the
+// same one again (after a timeout, or a double tap) returns the first order.
 router.post('/', async (req, res) => {
   if (!isCustomer(req.auth)) return res.status(403).json({ message: 'Only customers can place orders.' });
   const db = getPool();
@@ -304,9 +326,20 @@ router.post('/', async (req, res) => {
   if (Object.keys(errors).length) return res.status(400).json({ message: 'Please fix the highlighted fields.', errors });
 
   return inTransaction(res, async (conn) => {
-    const [garages] = await conn.query("SELECT * FROM garages WHERE id = ? AND status = 'verified' FOR UPDATE", [value.garageId]);
+    const [garages] = await conn.query(`SELECT g.*, ${GARAGE_OPEN} AS is_open FROM garages g WHERE g.id = ? FOR UPDATE`, [value.garageId]);
     const garage = garages[0];
-    if (!garage) return [404, { message: 'Shop not found.' }];
+    // The lock above makes a repeat wait for the first request to finish.
+    if (value.requestId) {
+      const [same] = await conn.query(
+        'SELECT id, garage_id FROM orders WHERE customer_user_id = ? AND client_request_id = ?',
+        [req.auth.userId, value.requestId],
+      );
+      if (same.length && same[0].garage_id !== value.garageId) {
+        return [409, { message: 'This checkout was already used for another shop.' }];
+      }
+      if (same.length) return [200, { order: await fullOrder(conn, same[0].id, req.auth) }];
+    }
+    if (!garage || !garage.is_open) return [404, { message: 'Shop not found.' }];
 
     let deliveryFee = 0;
     if (value.fulfilment === 'delivery') {
@@ -360,12 +393,12 @@ router.post('/', async (req, res) => {
     const [created] = await conn.query(
       `INSERT INTO orders (order_code, customer_user_id, garage_id, fulfilment, delivery_address, delivery_latitude,
                            delivery_longitude, contact_phone, customer_note, items_total, delivery_fee, total_amount,
-                           payment_method)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                           payment_method, client_request_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         `TMP-${crypto.randomBytes(8).toString('hex')}`, req.auth.userId, garage.id, value.fulfilment, value.address,
         value.location ? value.location.lat : null, value.location ? value.location.lng : null,
-        value.phone, value.note, itemsTotal, deliveryFee, total, value.payment,
+        value.phone, value.note, itemsTotal, deliveryFee, total, value.payment, value.requestId,
       ],
     );
     const orderId = created.insertId;
@@ -393,9 +426,9 @@ router.post('/', async (req, res) => {
   });
 });
 
-/** Puts the order's stock back and refunds an online payment (sandbox). */
+/** Puts the order's stock back and refunds an online payment (sandbox). auth is null when it closes by itself. */
 async function cancelOrder(conn, row, auth, reason) {
-  const [items] = await conn.query('SELECT * FROM order_items WHERE order_id = ? AND part_id IS NOT NULL', [row.id]);
+  const [items] = await conn.query('SELECT * FROM order_items WHERE order_id = ? AND part_id IS NOT NULL ORDER BY part_id', [row.id]);
   for (const item of items) {
     // Archived parts are not sold any more, so their stock is left alone.
     const [parts] = await conn.query('SELECT is_active FROM inventory_parts WHERE id = ?', [item.part_id]);
@@ -408,19 +441,47 @@ async function cancelOrder(conn, row, auth, reason) {
         change: item.quantity,
         note: `Order ${row.order_code} cancelled`,
         orderId: row.id,
-        userId: auth.userId,
+        userId: auth && auth.userId,
       });
     }
   }
   const refund = row.payment_status === 'paid';
+  const by = auth ? (isCustomer(auth) ? 'customer' : 'shop') : null;
   await conn.query(
     `UPDATE orders SET status = 'cancelled', cancel_reason = ?, cancelled_by = ?
        ${refund ? ", payment_status = 'refunded'" : ''} WHERE id = ?`,
-    [reason, isCustomer(auth) ? 'customer' : 'shop', row.id],
+    [reason, by, row.id],
   );
-  const who = isCustomer(auth) ? 'by the customer' : 'by the shop';
+  const who = by ? `by the ${by}` : 'automatically';
   const note = `Cancelled ${who}${reason ? `: ${reason}` : ''}${refund ? `. ${bdt(row.total_amount)} refunded (sandbox)` : ''}`;
-  await addHistory(conn, row.id, 'cancelled', note, auth.userId);
+  await addHistory(conn, row.id, 'cancelled', note, auth && auth.userId);
+}
+
+/** Cancels online orders that were not paid in time and puts their stock back. */
+async function expireUnpaid() {
+  const [stale] = await getPool().query(
+    `SELECT id FROM orders WHERE status = 'placed' AND payment_method = 'online_sandbox' AND payment_status = 'unpaid'
+        AND created_at <= NOW() - INTERVAL ? MINUTE ORDER BY id LIMIT 100`,
+    [PAY_MINUTES],
+  );
+  for (const { id } of stale) {
+    const conn = await getPool().getConnection();
+    try {
+      await conn.beginTransaction();
+      // Read again under a lock: it may have just been paid, confirmed or cancelled.
+      const [[row]] = await conn.query('SELECT * FROM orders WHERE id = ? FOR UPDATE', [id]);
+      if (row && isAwaitingPayment(row)) {
+        await cancelOrder(conn, row, null, `Not paid within ${PAY_MINUTES} minutes`);
+      }
+      await conn.commit();
+    } catch (err) {
+      // Tried again next time; it must not break the request that ran this.
+      await conn.rollback();
+      console.error(`Could not close unpaid order ${id}:`, err);
+    } finally {
+      conn.release();
+    }
+  }
 }
 
 // POST /api/orders/:id/status   body: { status, reason }
@@ -523,3 +584,4 @@ router.post('/:id/pay', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.expireUnpaid = expireUnpaid;

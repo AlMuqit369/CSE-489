@@ -1,6 +1,7 @@
 const express = require('express');
 const { getPool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const { GARAGE_OPEN } = require('../garageData');
 
 // Customer <-> shop chat. A customer starts one conversation per shop (garage
 // or branch), optionally about a product; the shop's owner answers from any of
@@ -23,7 +24,7 @@ function scope(auth) {
 }
 
 const CONVERSATION_SELECT = (side) => `
-  SELECT c.*, g.name AS garage_name, g.area AS garage_area, g.status AS garage_status,
+  SELECT c.*, g.name AS garage_name, g.area AS garage_area, IF(${GARAGE_OPEN}, 'verified', 'closed') AS garage_status,
          g.business_phone, g.whatsapp_number, u.full_name AS customer_name,
          m.body AS last_body, m.sender_user_id AS last_sender, m.product_id AS last_product,
          (SELECT COUNT(*) FROM chat_messages x
@@ -76,7 +77,7 @@ async function productCards(db, ids) {
   const cards = new Map();
   if (!unique.length) return cards;
   const [rows] = await db.query(
-    `SELECT p.id, p.name, p.selling_price, p.sale_price, p.is_listed, p.is_active, g.status,
+    `SELECT p.id, p.name, p.selling_price, p.sale_price, p.is_listed, p.is_active, ${GARAGE_OPEN} AS garage_open,
             (SELECT ph.file_name FROM product_photos ph WHERE ph.part_id = p.id ORDER BY ph.sort_order, ph.id LIMIT 1) AS photo
        FROM inventory_parts p JOIN garages g ON g.id = p.garage_id
       WHERE p.id IN (?)`,
@@ -89,7 +90,7 @@ async function productCards(db, ids) {
       name: r.name,
       final_price: r.sale_price === null ? price : Number(r.sale_price),
       photo_url: r.photo ? `/uploads/products/${r.photo}` : null,
-      available: Boolean(r.is_listed && r.is_active && r.status === 'verified' && price > 0),
+      available: Boolean(r.is_listed && r.is_active && r.garage_open && price > 0),
     });
   }
   return cards;
@@ -176,7 +177,7 @@ router.post('/', async (req, res) => {
   const db = getPool();
   const garageId = Number.parseInt(req.body?.garage_id, 10);
   const [garages] = Number.isInteger(garageId)
-    ? await db.query("SELECT id FROM garages WHERE id = ? AND status = 'verified' LIMIT 1", [garageId])
+    ? await db.query(`SELECT g.id FROM garages g WHERE g.id = ? AND ${GARAGE_OPEN} LIMIT 1`, [garageId])
     : [[]];
   if (!garages.length) return res.status(404).json({ message: 'Shop not found.' });
 

@@ -1,5 +1,10 @@
 const { getPool } = require('./db');
 
+// Customers only see and use verified garages whose owner's account is active:
+// deactivating an owner takes their shops offline. For queries on "garages g".
+const GARAGE_OPEN = `(g.status = 'verified' AND EXISTS (
+  SELECT 1 FROM users owner WHERE owner.id = g.owner_user_id AND owner.is_active = 1))`;
+
 // Garage helpers shared by the owner/customer routes and the admin routes.
 
 function parseJson(value) {
@@ -99,4 +104,4 @@ function point(query) {
   return { lat, lng };
 }
 
-module.exports = { parseJson, toGarage, servicesFor, ownerGarage, point, DISTANCE_SQL };
+module.exports = { parseJson, toGarage, servicesFor, ownerGarage, point, DISTANCE_SQL, GARAGE_OPEN };

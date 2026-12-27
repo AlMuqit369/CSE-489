@@ -51,6 +51,7 @@ const ADDED_COLUMNS = [
   ['garages', 'offers_roadside', 'BOOLEAN NOT NULL DEFAULT FALSE AFTER delivery_radius_km'],
   ['garages', 'roadside_radius_km', 'DECIMAL(5,1) NOT NULL DEFAULT 10 AFTER offers_roadside'],
   ['garages', 'roadside_fee', 'DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER roadside_radius_km'],
+  ['orders', 'client_request_id', 'VARCHAR(64) NULL AFTER payment_reference, ADD UNIQUE KEY uq_orders_request (customer_user_id, client_request_id)'],
   ['inventory_transactions', 'order_id', 'INT NULL AFTER note, ADD KEY idx_stock_order (order_id)'],
 ];
 

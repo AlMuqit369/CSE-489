@@ -739,9 +739,10 @@ Table orders {
   payment_status varchar(10) [not null, default: 'unpaid', note: 'unpaid | paid | refunded']
   paid_via varchar(20) [null, note: 'card | mobile_banking (online)']
   payment_reference varchar(120) [null, unique, note: 'SBX-... from the sandbox gateway']
+  client_request_id varchar(64) [null, note: 'made by the app; the same checkout sent twice is one order']
   paid_at datetime [null]
   cancel_reason varchar(500) [null]
-  cancelled_by varchar(10) [null, note: 'customer | shop']
+  cancelled_by varchar(10) [null, note: 'customer | shop; null when closed because it was not paid in time']
   created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
   updated_at datetime [not null, default: `CURRENT_TIMESTAMP`]
   completed_at datetime [null]
@@ -751,6 +752,7 @@ Table orders {
   Indexes {
     (customer_user_id, created_at) [name: 'idx_orders_customer']
     (garage_id, status, created_at) [name: 'idx_orders_garage']
+    (customer_user_id, client_request_id) [unique, name: 'uq_orders_request']
   }
 }
 

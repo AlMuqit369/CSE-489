@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { getPool } = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { startAttempt } = require('../loginLimiter');
 const {
   validateRegistration,
   validateLogin,
@@ -86,6 +87,15 @@ router.post('/login', async (req, res) => {
   const lookup = isEmail ? normaliseEmail(value.identifier) : normalisePhone(value.identifier);
   const column = isEmail ? 'email' : 'phone';
 
+  const attempt = startAttempt(req.ip, lookup);
+  if (attempt.blockedSeconds) {
+    const minutes = Math.ceil(attempt.blockedSeconds / 60);
+    res.set('Retry-After', String(attempt.blockedSeconds));
+    return res.status(429).json({
+      message: `Too many failed sign-ins. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+    });
+  }
+
   const [rows] = await getPool().query(`SELECT * FROM users WHERE ${column} = ? LIMIT 1`, [lookup]);
   const user = rows[0];
 
@@ -95,6 +105,7 @@ router.post('/login', async (req, res) => {
   if (!user || !passwordOk) {
     return res.status(401).json({ message: 'Incorrect email/phone or password.' });
   }
+  attempt.succeeded();
   if (!user.is_active) {
     return res.status(403).json({ message: 'This account has been deactivated. Contact support.' });
   }

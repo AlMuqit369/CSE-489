@@ -142,7 +142,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             if (o.status == OrderStatus.cancelled) ...[
               const SizedBox(height: 12),
               _notice(
-                'Cancelled by ${o.cancelledByShop ? 'the shop' : shop ? 'the customer' : 'you'}'
+                '${o.cancelledAutomatically ? 'Cancelled automatically' : 'Cancelled by ${o.cancelledByShop ? 'the shop' : shop ? 'the customer' : 'you'}'}'
                 '${o.cancelReason == null ? '' : ': ${o.cancelReason}'}'
                 '${o.payment.status == OrderPayStatus.refunded ? '\n${formatBdt(o.total)} was refunded (sandbox).' : ''}',
                 AppColors.error,
@@ -334,6 +334,12 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
               ),
             ],
           ),
+          if (o.payment.payBy != null)
+            Text(
+              'If it is not paid by ${formatTime(o.payment.payBy!)}, the order is cancelled.',
+              key: const Key('order-pay-by'),
+              style: const TextStyle(fontSize: 12, color: AppColors.pending),
+            ),
           if (o.payment.paidAt != null)
             Text('Paid ${formatWhen(o.payment.paidAt!)}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
           if (o.payment.reference != null)

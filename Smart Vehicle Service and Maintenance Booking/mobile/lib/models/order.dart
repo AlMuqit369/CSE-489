@@ -98,13 +98,16 @@ enum OnlinePayVia {
 }
 
 class OrderPayment {
-  const OrderPayment({required this.method, required this.status, this.via, this.reference, this.paidAt});
+  const OrderPayment({required this.method, required this.status, this.via, this.reference, this.paidAt, this.payBy});
 
   final OrderPayMethod method;
   final OrderPayStatus status;
   final OnlinePayVia? via;
   final String? reference;
   final DateTime? paidAt;
+
+  /// When an unpaid online order closes by itself; null when it won't.
+  final DateTime? payBy;
 
   bool get isPaid => status == OrderPayStatus.paid;
 
@@ -121,6 +124,7 @@ class OrderPayment {
     via: OnlinePayVia.fromApi(json['paid_via'] as String?),
     reference: json['reference'] as String?,
     paidAt: _time(json['paid_at']),
+    payBy: _time(json['pay_by']),
   );
 }
 
@@ -251,6 +255,7 @@ class ShopOrder {
     this.note,
     this.cancelReason,
     this.cancelledByShop = false,
+    this.cancelledAutomatically = false,
     this.itemCount = 0,
     this.unitCount = 0,
     this.firstItem,
@@ -277,6 +282,9 @@ class ShopOrder {
   final String? note;
   final String? cancelReason;
   final bool cancelledByShop;
+
+  /// Closed by the server because it was not paid in time.
+  final bool cancelledAutomatically;
   final int itemCount;
   final int unitCount;
   final String? firstItem;
@@ -320,6 +328,7 @@ class ShopOrder {
       note: json['customer_note'] as String?,
       cancelReason: json['cancel_reason'] as String?,
       cancelledByShop: json['cancelled_by'] == 'shop',
+      cancelledAutomatically: json['status'] == 'cancelled' && json['cancelled_by'] == null,
       itemCount: (json['item_count'] as num?)?.toInt() ?? 0,
       unitCount: (json['unit_count'] as num?)?.toInt() ?? 0,
       firstItem: json['first_item'] as String?,
@@ -386,7 +395,9 @@ class CheckoutInput {
   final GeoPoint? deliveryLocation;
   final String? note;
 
-  Map<String, dynamic> toJson() => {
+  /// [requestId] lets the server spot the same checkout sent twice.
+  Map<String, dynamic> toJson({String? requestId}) => {
+    'client_request_id': ?requestId,
     'garage_id': shopId,
     'items': [for (final l in lines) {'product_id': l.productId, 'quantity': l.quantity}],
     'fulfilment': fulfilment.apiValue,

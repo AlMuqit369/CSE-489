@@ -17,7 +17,7 @@ const { invoiceDraft, loadInvoice } = require('../invoiceData');
 const { REVIEW_EDIT_DAYS, loadReview, refreshGarageRating } = require('../reviewData');
 const { recordDeliveredBooking } = require('../maintenanceData');
 const { moveStock, partsUsedOn } = require('../inventoryData');
-const { ownerGarage } = require('../garageData');
+const { ownerGarage, GARAGE_OPEN } = require('../garageData');
 
 // Service booking: customers book a garage service for one of their vehicles;
 // garage owners accept, reject, start and complete bookings.
@@ -88,6 +88,8 @@ const UPDATABLE = ['approved', 'in_progress', 'quotation_pending'];
 const INVOICABLE = ['completed', 'ready_for_pickup'];
 // Parts can be taken from stock for the job (or returned) from approval until delivery.
 const PARTS_USABLE = ['approved', 'in_progress', 'completed', 'ready_for_pickup'];
+// After a cancelled job, parts that were taken but not fitted can still go back.
+const PARTS_RETURNABLE = [...PARTS_USABLE, 'cancelled'];
 const PAYABLE_INVOICE = ['issued', 'partially_paid'];
 
 // An assignment that still counts as "the booking's mechanic".
@@ -175,7 +177,7 @@ async function buildSlots(conn, garage, day, durationMinutes) {
 /** Loads a verified garage that customers can book, with one of its available services. */
 async function loadBookable(conn, garageId, serviceId, { lock = false } = {}) {
   const [garages] = await conn.query(
-    `SELECT * FROM garages WHERE id = ? AND status = 'verified' LIMIT 1 ${lock ? 'FOR UPDATE' : ''}`,
+    `SELECT g.* FROM garages g WHERE g.id = ? AND ${GARAGE_OPEN} LIMIT 1 ${lock ? 'FOR UPDATE' : ''}`,
     [garageId],
   );
   const garage = garages[0];
@@ -337,6 +339,7 @@ async function detailed(conn, row, auth) {
     // Garage staff only: parts taken from the garage's stock for this job.
     parts_used: partsUsed,
     can_use_parts: (isOwner || working) && PARTS_USABLE.includes(row.status),
+    can_return_parts: (isOwner || working) && PARTS_RETURNABLE.includes(row.status),
     can_edit_inspection: (isOwner || working) && row.status === 'inspection',
     can_assign_mechanic: isOwner && ASSIGNABLE.includes(row.status),
     can_respond_assignment:
@@ -431,7 +434,17 @@ router.post('/', requireRole('customer'), async (req, res) => {
   try {
     await conn.beginTransaction();
 
-    // Lock the garage row so two customers can't take the last place in a slot at once.
+    // Lock the vehicle, then the garage, before reading anything else: the same
+    // car can't be booked at two garages at once, and two customers can't take
+    // the last place in a slot.
+    const [vehicles] = await conn.query(
+      'SELECT id FROM vehicles WHERE id = ? AND owner_user_id = ? LIMIT 1 FOR UPDATE',
+      [body.vehicle_id, req.auth.userId],
+    );
+    if (!vehicles.length) {
+      await conn.rollback();
+      return res.status(400).json({ message: 'Choose one of your vehicles.', errors: { vehicle_id: 'Choose one of your vehicles.' } });
+    }
     const found = await loadBookable(conn, Number(body.garage_id), Number(body.service_id), { lock: true });
     if (found.error) {
       await conn.rollback();
@@ -441,15 +454,6 @@ router.post('/', requireRole('customer'), async (req, res) => {
       });
     }
     const { garage, service, duration } = found;
-
-    const [vehicles] = await conn.query(
-      'SELECT id FROM vehicles WHERE id = ? AND owner_user_id = ? LIMIT 1',
-      [body.vehicle_id, req.auth.userId],
-    );
-    if (!vehicles.length) {
-      await conn.rollback();
-      return res.status(400).json({ message: 'Choose one of your vehicles.', errors: { vehicle_id: 'Choose one of your vehicles.' } });
-    }
 
     const slot = (await buildSlots(conn, garage, day, duration)).find((s) => s.time === time);
     if (!slot) {
@@ -506,6 +510,31 @@ router.post('/', requireRole('customer'), async (req, res) => {
   }
 });
 
+/**
+ * Puts parts taken for a cancelled job back in stock if the repair never
+ * started. Once it has, some may be fitted to the car, so the garage returns
+ * the rest itself (POST /:id/parts/return).
+ */
+async function returnUnusedParts(conn, row, userId) {
+  const [started] = await conn.query(
+    "SELECT 1 FROM booking_status_history WHERE booking_id = ? AND new_status = 'in_progress' LIMIT 1",
+    [row.id],
+  );
+  if (started.length) return;
+  for (const part of await partsUsedOn(conn, row.id)) {
+    // An archived part is refused and left alone; it can be returned once restored.
+    await moveStock(conn, {
+      garageId: row.garage_id,
+      partId: part.part_id,
+      type: 'stock_in',
+      change: part.quantity,
+      note: `${row.booking_code} cancelled`,
+      bookingId: row.id,
+      userId,
+    });
+  }
+}
+
 // GET /api/bookings   (customer: their bookings; garage owner: the bookings of
 // the branch they are working on; mechanic: the jobs assigned to them)
 router.get('/', requireRole('customer', 'garage_owner', 'mechanic'), async (req, res) => {
@@ -541,6 +570,8 @@ router.post('/:id/status', async (req, res) => {
   const conn = await getPool().getConnection();
   try {
     await conn.beginTransaction();
+    // Locked so parts can't be taken for the job while it is being cancelled.
+    await conn.query('SELECT id FROM bookings WHERE id = ? FOR UPDATE', [req.params.id]);
     const row = await findVisible(conn, req.params.id, req.auth);
     if (!row) {
       await conn.rollback();
@@ -573,6 +604,7 @@ router.post('/:id/status', async (req, res) => {
     // A cancelled job's unanswered quotation can no longer be approved.
     if (status === 'cancelled') {
       await conn.query("UPDATE quotations SET status = 'expired' WHERE booking_id = ? AND status = 'sent'", [row.id]);
+      await returnUnusedParts(conn, row, req.auth.userId);
     }
     await conn.commit();
 
@@ -1118,7 +1150,7 @@ function partsRoute(direction) {
       if (!isGarageOf(row, req.auth) && !isWorkingMechanic(row, req.auth)) {
         return [403, { message: 'Only the garage and the mechanic on this job can record parts.' }];
       }
-      if (!PARTS_USABLE.includes(row.status)) {
+      if (!(direction === 'use' ? PARTS_USABLE : PARTS_RETURNABLE).includes(row.status)) {
         return [409, { message: 'Parts can be recorded once the quotation is approved, until the vehicle is delivered.' }];
       }
       if (direction === 'return') {

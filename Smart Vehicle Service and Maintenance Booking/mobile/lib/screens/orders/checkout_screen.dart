@@ -68,7 +68,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final cart = context.read<CartController>();
     final orders = context.read<OrdersController>();
     try {
-      var order = await api.place(CheckoutInput(
+      final input = CheckoutInput(
         shopId: group.shop.id,
         lines: [for (final l in group.lines) CheckoutLine(l.product.id, l.quantity)],
         fulfilment: _fulfilment,
@@ -77,7 +77,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         deliveryAddress: _address.text.trim(),
         deliveryLocation: _location,
         note: _note.text,
-      ));
+      );
+      var order = await api.place(input, requestId: cart.checkoutId(input));
       cart.clearShop(group.shop.id);
       var message = 'Order ${order.code} placed.';
       if (_pay == OrderPayMethod.online && mounted) {
@@ -90,7 +91,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             message = '${e.message} You can pay from the order page.';
           }
         } else {
-          message = 'Order ${order.code} placed. Pay online from the order page.';
+          message = 'Order ${order.code} placed. Pay from the order page'
+              '${order.payment.payBy == null ? '' : ' by ${formatTime(order.payment.payBy!)}'}.';
         }
       }
       orders.load();

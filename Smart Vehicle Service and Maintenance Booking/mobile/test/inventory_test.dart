@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/booking.dart';
+import 'package:smart_vehicle_service/models/inventory.dart';
 
 import 'fakes.dart';
 import 'features_test.dart' show pumpSignedIn, tap;
@@ -149,6 +150,31 @@ void main() {
     expect(find.byKey(Key('part-${plug.id}')), findsNothing);
     await tap(tester, find.byKey(const Key('inv-filter-archived')));
     expect(_in(Key('part-${plug.id}'), find.text('Archived')), findsOneWidget);
+  });
+
+  testWidgets('parts left over from a cancelled job can be returned, not taken', (tester) async {
+    final inventory = _stock();
+    final api = FakeBookingApi(
+      role: 'garage_owner',
+      inventory: inventory,
+      bookings: [
+        FakeBookingApi.sample(
+          status: BookingStatus.cancelled,
+          role: 'garage_owner',
+          partsUsed: const [PartUsage(partId: 1, name: 'Front brake pads', unit: 'set', quantity: 3)],
+        ),
+      ],
+    );
+    await _pump(tester, inventory, bookings: api);
+    await tap(tester, find.text('Bookings'));
+    await tap(tester, find.text('History'));
+    await tap(tester, find.text('Oil & filter change'));
+
+    expect(find.byKey(const Key('parts-use')), findsNothing);
+    await tap(tester, find.byKey(const Key('part-return-1')));
+    await tap(tester, find.byKey(const Key('return-part-save')));
+    expect(find.text('Returned 3 set of Front brake pads to stock'), findsOneWidget);
+    expect(inventory.stored.first.onHand, 9); // 6 + 3
   });
 
   testWidgets('takes parts from stock for a job and returns the unused ones', (tester) async {

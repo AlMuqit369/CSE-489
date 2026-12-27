@@ -6,7 +6,9 @@ abstract class OrderApi {
   /// Customers: their orders. Shop owners: orders for all their branches.
   Future<OrderList> list({OrderFilter? filter});
   Future<ShopOrder> get(int id);
-  Future<ShopOrder> place(CheckoutInput input);
+
+  /// Sending the same [requestId] again returns the order already placed.
+  Future<ShopOrder> place(CheckoutInput input, {required String requestId});
 
   /// Shop: next step or cancel (with [reason]); customer: cancel while placed.
   Future<ShopOrder> setStatus(int id, OrderStatus status, {String? reason});
@@ -41,7 +43,8 @@ class HttpOrderApi implements OrderApi {
   Future<ShopOrder> get(int id) async => _order(await _client.get('/orders/$id'));
 
   @override
-  Future<ShopOrder> place(CheckoutInput input) async => _order(await _client.post('/orders', input.toJson()));
+  Future<ShopOrder> place(CheckoutInput input, {required String requestId}) async =>
+      _order(await _client.post('/orders', input.toJson(requestId: requestId)));
 
   @override
   Future<ShopOrder> setStatus(int id, OrderStatus status, {String? reason}) async =>

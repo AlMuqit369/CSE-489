@@ -992,6 +992,7 @@ class FakeBookingApi implements BookingApi {
       canReplyReview: owner && review != null,
       partsUsed: owner || working ? (partsUsed ?? const []) : null,
       canUseParts: (owner || working) && _partsUsable.contains(status),
+      canReturnParts: (owner || working) && (_partsUsable.contains(status) || status == BookingStatus.cancelled),
     );
   }
 
@@ -2160,6 +2161,11 @@ class FakeOrderApi implements OrderApi {
   final bool shopSide;
   final List<ShopOrder> orders = [];
   final List<CheckoutInput> placed = [];
+  final List<String> requestIds = [];
+
+  /// The next order is placed, but the answer never reaches the app.
+  bool loseNextAnswer = false;
+  final Map<String, ShopOrder> _byRequest = {};
   int _next = 1;
 
   /// Adds an order as if a customer had placed it.
@@ -2294,7 +2300,10 @@ class FakeOrderApi implements OrderApi {
   Future<ShopOrder> get(int id) async => _find(id);
 
   @override
-  Future<ShopOrder> place(CheckoutInput input) async {
+  Future<ShopOrder> place(CheckoutInput input, {required String requestId}) async {
+    requestIds.add(requestId);
+    final same = _byRequest[requestId];
+    if (same != null) return same;
     placed.add(input);
     final lines = [
       for (final l in input.lines)
@@ -2322,6 +2331,11 @@ class FakeOrderApi implements OrderApi {
       shop: OrderShop(id: shop.id, name: shop.name, address: shop.address, phone: shop.phone, location: shop.location),
     );
     orders.add(o);
+    _byRequest[requestId] = o;
+    if (loseNextAnswer) {
+      loseNextAnswer = false;
+      throw const ApiException('The server took too long to respond. Please try again.');
+    }
     return o;
   }
 

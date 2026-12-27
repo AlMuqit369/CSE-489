@@ -592,15 +592,17 @@ CREATE TABLE IF NOT EXISTS orders (
   payment_status     ENUM('unpaid', 'paid', 'refunded') NOT NULL DEFAULT 'unpaid',
   paid_via           ENUM('card', 'mobile_banking') NULL, -- online payments
   payment_reference  VARCHAR(120)  NULL,
+  client_request_id  VARCHAR(64)   NULL, -- made by the app, so sending an order again doesn't place it twice
   paid_at            DATETIME      NULL,
   cancel_reason      VARCHAR(500)  NULL,
-  cancelled_by       ENUM('customer', 'shop') NULL,
+  cancelled_by       ENUM('customer', 'shop') NULL, -- NULL when closed because it wasn't paid in time
   created_at         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   completed_at       DATETIME      NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_orders_code (order_code),
   UNIQUE KEY uq_orders_payment (payment_reference),
+  UNIQUE KEY uq_orders_request (customer_user_id, client_request_id),
   KEY idx_orders_customer (customer_user_id, created_at),
   KEY idx_orders_garage (garage_id, status, created_at),
   CONSTRAINT fk_orders_customer FOREIGN KEY (customer_user_id) REFERENCES users (id) ON DELETE CASCADE,

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_vehicle_service/models/app_user.dart';
 import 'package:smart_vehicle_service/models/garage.dart';
 import 'package:smart_vehicle_service/models/order.dart';
+import 'package:smart_vehicle_service/state/cart_controller.dart';
 
 import 'fakes.dart';
 import 'features_test.dart' show pumpSignedIn, tap;
@@ -126,6 +127,75 @@ void main() {
     expect(find.text('No active orders'), findsOneWidget);
     await tap(tester, find.text('Cancelled'));
     expect(find.text('Car shampoo 500 ml'), findsOneWidget);
+  });
+
+  testWidgets('trying again after a lost answer does not order twice', (tester) async {
+    final orders = FakeOrderApi(products: [shampoo])..loseNextAnswer = true;
+    await pumpSignedIn(tester, role: UserRole.customer, products: FakeProductApi(products: [shampoo]), orders: orders);
+    await _tall(tester);
+
+    await tap(tester, _nav('Shop'));
+    await tap(tester, find.byKey(const Key('product-9')));
+    await tap(tester, find.byKey(const Key('product-add-to-cart')));
+    await tap(tester, find.byKey(const Key('cart-button')));
+    await tap(tester, find.byKey(const Key('cart-checkout-2')));
+    await tap(tester, find.byKey(const Key('checkout-place')));
+    expect(find.textContaining('took too long'), findsOneWidget);
+
+    // Leaves the page, comes back and tries again.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('cart-checkout-2')));
+    await tap(tester, find.byKey(const Key('checkout-place')));
+    expect(find.text('Order summary'), findsOneWidget);
+    expect(orders.requestIds, hasLength(2));
+    expect(orders.requestIds.toSet(), hasLength(1));
+    expect(orders.orders, hasLength(1));
+  });
+
+  test('a changed checkout gets a new request id', () {
+    final cart = CartController();
+    CheckoutInput input(int quantity) => CheckoutInput(
+      shopId: 2,
+      lines: [CheckoutLine(9, quantity)],
+      fulfilment: Fulfilment.pickup,
+      payMethod: OrderPayMethod.cash,
+      contactPhone: '01712345678',
+    );
+    final first = cart.checkoutId(input(1));
+    expect(first, matches(RegExp(r'^[0-9a-f]{32}$')));
+    expect(cart.checkoutId(input(1)), first);
+    final second = cart.checkoutId(input(2));
+    expect(second, isNot(first));
+    // Once it is placed, buying the same again is a new order.
+    cart.clearShop(2);
+    expect(cart.checkoutId(input(2)), isNot(second));
+  });
+
+  testWidgets('an unpaid online order shows when it closes, and that it closed by itself', (tester) async {
+    Map<String, dynamic> json(String status, String? payBy) => {
+      'id': 1, 'order_code': 'ORD-2026-00001', 'status': status, 'fulfilment': 'pickup',
+      'items_total': 450, 'delivery_fee': 0, 'total_amount': 450, 'contact_phone': '01712345678',
+      'payment': {'method': 'online_sandbox', 'status': 'unpaid', 'pay_by': payBy},
+      'cancel_reason': status == 'cancelled' ? 'Not paid within 30 minutes' : null,
+      'cancelled_by': null,
+      'garage': {'id': 2, 'name': 'Greenline - Uttara'},
+    };
+    final orders = FakeOrderApi();
+    orders.orders.add(ShopOrder.fromJson(json('placed', '2026-12-11T15:05:00')));
+    await pumpSignedIn(tester, role: UserRole.customer, orders: orders);
+    await _tall(tester);
+    await tap(tester, find.byKey(const Key('home-orders')));
+    await tap(tester, find.text('ORD-2026-00001').first);
+    expect(find.textContaining('not paid by 3:05 PM'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    orders.orders[0] = ShopOrder.fromJson(json('cancelled', null));
+    await tap(tester, find.text('Cancelled'));
+    await tap(tester, find.text('ORD-2026-00001').first);
+    expect(find.textContaining('Cancelled automatically: Not paid within 30 minutes'), findsOneWidget);
+    expect(find.byKey(const Key('order-pay-by')), findsNothing);
   });
 
   testWidgets('shop owner confirms, records cash and hands over an order', (tester) async {

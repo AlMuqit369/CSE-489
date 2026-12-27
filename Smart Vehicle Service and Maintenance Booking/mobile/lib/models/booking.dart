@@ -127,6 +127,7 @@ class Booking {
     this.canReplyReview = false,
     this.partsUsed,
     this.canUseParts = false,
+    this.canReturnParts = false,
   });
 
   final int id;
@@ -219,6 +220,9 @@ class Booking {
   final List<PartUsage>? partsUsed;
   final bool canUseParts;
 
+  /// Also after the job was cancelled: parts that were not fitted can go back.
+  final bool canReturnParts;
+
   Quotation? get latestQuotation => quotations.isEmpty ? null : quotations.first;
 
   /// The quotation that currently sets the price (latest approved one).
@@ -293,6 +297,7 @@ class Booking {
       canReplyReview: json['can_reply_review'] as bool? ?? false,
       partsUsed: (json['parts_used'] as List?)?.map((p) => PartUsage.fromJson(p as Map<String, dynamic>)).toList(),
       canUseParts: json['can_use_parts'] as bool? ?? false,
+      canReturnParts: json['can_return_parts'] as bool? ?? false,
     );
   }
 }

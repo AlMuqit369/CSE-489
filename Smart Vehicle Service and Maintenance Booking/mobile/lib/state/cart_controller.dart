@@ -1,6 +1,10 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/app_user.dart';
+import '../models/order.dart';
 import '../models/product.dart';
 
 /// A product in the cart and how many.
@@ -32,9 +36,26 @@ class CartController extends ChangeNotifier {
   final Map<int, CartLine> _lines = {}; // by product id, in the order added
   int? _userId;
 
+  /// Per shop: the last checkout sent and its request id.
+  final Map<int, (String, String)> _checkouts = {};
+
+  /// The id to send with [input]. It stays the same while the checkout does, so
+  /// if the answer never arrives and the customer tries again (even after
+  /// leaving the page), the server does not place the order twice.
+  String checkoutId(CheckoutInput input) {
+    final content = jsonEncode(input.toJson());
+    final last = _checkouts[input.shopId];
+    if (last != null && last.$1 == content) return last.$2;
+    final random = Random.secure();
+    final id = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    _checkouts[input.shopId] = (content, id);
+    return id;
+  }
+
   void bindUser(AppUser? user) {
     if (user?.id == _userId) return;
     _userId = user?.id;
+    _checkouts.clear();
     if (_lines.isNotEmpty) {
       _lines.clear();
       notifyListeners();
@@ -91,6 +112,7 @@ class CartController extends ChangeNotifier {
   /// After an order with the shop is placed.
   void clearShop(int shopId) {
     _lines.removeWhere((_, l) => l.product.shop.id == shopId);
+    _checkouts.remove(shopId); // buying the same things again is a new order
     notifyListeners();
   }
 }

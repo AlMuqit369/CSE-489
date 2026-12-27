@@ -352,7 +352,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   const SizedBox(width: 8),
                   Expanded(child: Text(p.name)),
                   Text(p.qtyText, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  if (b.canUseParts)
+                  if (b.canReturnParts)
                     TextButton(
                       key: Key('part-return-${p.partId}'),
                       onPressed: _busy ? null : () => _returnParts(b, p),

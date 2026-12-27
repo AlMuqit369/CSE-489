@@ -63,6 +63,9 @@ async function start() {
     process.exit(1);
   }
 
+  // Free the stock held by unpaid online orders, even when nobody opens the orders page.
+  setInterval(() => orderRoutes.expireUnpaid().catch((err) => console.error(err)), 60000).unref();
+
   // Listen on all interfaces so the Android emulator (10.0.2.2) and phones
   // on the same Wi-Fi can reach the API.
   app.listen(config.port, '0.0.0.0', () => {
